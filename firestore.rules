@@ -1,0 +1,151 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'mustafajamalshabqadar@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 3. Entity Validation Blueprints (called on BOTH create & update)
+    function isValidLead(data) {
+      return data.keys().hasAll([
+          'id', 'date', 'name', 'phone', 'email', 'interestedCar', 'budget', 'notes', 'source', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'date', 'name', 'phone', 'email', 'interestedCar', 'budget', 'notes', 'source', 'status', 'createdAt'
+        ])
+        && data.id is string && data.id.size() >= 2 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 30
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.interestedCar is string && data.interestedCar.size() <= 180
+        && data.budget is string && data.budget.size() <= 80
+        && data.notes is string && data.notes.size() >= 3 && data.notes.size() <= 2000
+        && data.source in ['contact', 'finance', 'assistant']
+        && data.status in ['New', 'Contacted', 'Closed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'slotKey', 'carId', 'carLabel', 'date', 'slot', 'name', 'phone', 'email', 'notes', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slotKey', 'carId', 'carLabel', 'date', 'slot', 'name', 'phone', 'email', 'notes', 'status', 'createdAt'
+        ])
+        && data.id is string && data.id.size() >= 2 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slotKey is string && data.slotKey.size() >= 5 && data.slotKey.size() <= 80 && data.slotKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.carId is string && data.carId.size() >= 2 && data.carId.size() <= 32 && data.carId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.carLabel is string && data.carLabel.size() >= 2 && data.carLabel.size() <= 160
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.slot is string && data.slot.size() >= 4 && data.slot.size() <= 20
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.notes is string && data.notes.size() <= 600
+        && data.status in ['Confirmed', 'Completed', 'Cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookedSlot(data) {
+      return data.keys().hasAll(['carId', 'date', 'slot', 'createdAt'])
+        && data.keys().hasOnly(['carId', 'date', 'slot', 'createdAt'])
+        && data.carId is string && data.carId.size() >= 2 && data.carId.size() <= 32 && data.carId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.slot is string && data.slot.size() >= 4 && data.slot.size() <= 20
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Leads Collection (PII isolated: admin read/update/delete, public validated create)
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(leadId)
+        && isValidLead(incoming())
+        && incoming().id == leadId
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(leadId)
+        && isAdmin()
+        && isValidLead(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(leadId) && isAdmin();
+    }
+
+    // 5. Bookings Collection (PII isolated + atomic slot lock check)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && incoming().status == 'Confirmed'
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/booked_slots/$(incoming().slotKey));
+
+      allow update: if isValidId(bookingId)
+        && isAdmin()
+        && isValidBooking(incoming())
+        && incoming().id == existing().id
+        && incoming().carId == existing().carId
+        && incoming().slotKey == existing().slotKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // 6. Booked Slots Collection (Zero PII: public availability reads, atomic create, admin delete)
+    match /booked_slots/{slotKey} {
+      allow get: if isValidId(slotKey);
+      allow list: if resource.data.date is string && resource.data.carId is string;
+
+      allow create: if isValidId(slotKey)
+        && isValidBookedSlot(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(slotKey) && isAdmin();
+    }
+
+    // 7. Admin Directory (Locked down: read self only, managed via console)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

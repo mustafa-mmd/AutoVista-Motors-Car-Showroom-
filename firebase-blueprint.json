@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "Lead": {
+      "title": "Lead",
+      "description": "Customer inquiry submitted from the AutoVista Motors contact form, aligned with the Leads Google Sheet columns.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "interestedCar": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "budget": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 2000
+        },
+        "source": {
+          "type": "string",
+          "enum": ["contact", "finance", "assistant"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Contacted", "Closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time"
+        }
+      },
+      "required": ["id", "date", "name", "email", "notes", "source", "status", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Private test drive booking containing customer PII, aligned with the Bookings Google Sheet columns.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "carId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "carLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "slot": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Confirmed", "Completed", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time"
+        }
+      },
+      "required": [
+        "id",
+        "slotKey",
+        "carId",
+        "carLabel",
+        "date",
+        "slot",
+        "name",
+        "phone",
+        "email",
+        "status",
+        "createdAt"
+      ]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Public non-PII slot lock preventing double-booking of the same car, date, and time slot.",
+      "type": "object",
+      "properties": {
+        "carId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "slot": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["carId", "date", "slot", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Customer inquiries submitted via Contact form. Public create with strict validation; admin-only read/list/update/delete."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Private test drive reservations containing PII. Public atomic create paired with booked_slots; admin-only read/list/update/delete."
+    },
+    "/booked_slots/{slotKey}": {
+      "schema": { "$ref": "#/entities/BookedSlot" },
+      "description": "Non-PII calendar slot locks for live availability checking. Public read/list and create; admin-only delete."
+    }
+  }
+}
