@@ -5,6 +5,7 @@ import { VehicleImage } from '../components/VehicleImage.tsx';
 import { SEED_CARS } from '../data/cars.ts';
 import { Link, usePageMeta } from '../lib/router.tsx';
 import { calculateEmi, formatCurrency, formatNumber } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 import type { Car } from '../types/index.ts';
 
 interface ResearchResult {
@@ -33,6 +34,7 @@ export function ComparePage() {
     'Compare up to three showroom vehicles side-by-side and search vehicle reviews, specs, and pricing benchmarks.',
   );
 
+  const { getPrimaryImage } = useVehicleMedia();
   const [selectedIds, setSelectedIds] = useState<[string, string, string]>([
     'AV-002',
     'AV-014',
@@ -152,7 +154,8 @@ export function ComparePage() {
                     <Link href={`/cars/${car.id}`} className="group block">
                       <div className="aspect-[16/10] rounded-lg overflow-hidden bg-[#0E0E14] border border-white/[0.08] mb-3">
                         <VehicleImage
-                          src={car.images[0]}
+                          src={getPrimaryImage(car)}
+                          car={car}
                           alt={`${car.year} ${car.make} ${car.model}`}
                           className="w-full h-full transition-transform duration-300 group-hover:scale-105"
                         />

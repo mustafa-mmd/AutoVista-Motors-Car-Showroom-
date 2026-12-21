@@ -170,6 +170,31 @@
         }
       },
       "required": ["carId", "date", "slot", "createdAt"]
+    },
+    "CarImageOverride": {
+      "title": "CarImageOverride",
+      "description": "Verified owner photo URL override for a catalog vehicle, synced live across all showroom views.",
+      "type": "object",
+      "properties": {
+        "carId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500,
+          "pattern": "^(https://|/src/assets/)[^\\s]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time"
+        }
+      },
+      "required": ["carId", "imageUrl", "updatedAt"]
     }
   },
   "firestore": {
@@ -184,6 +209,10 @@
     "/booked_slots/{slotKey}": {
       "schema": { "$ref": "#/entities/BookedSlot" },
       "description": "Non-PII calendar slot locks for live availability checking. Public read/list and create; admin-only delete."
+    },
+    "/car_images/{carId}": {
+      "schema": { "$ref": "#/entities/CarImageOverride" },
+      "description": "Public zero-PII vehicle photo URL overrides editable exclusively by the verified showroom owner."
     }
   }
 }

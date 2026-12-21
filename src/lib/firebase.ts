@@ -6,6 +6,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import {
+  deleteDoc,
   doc,
   getDocFromServer,
   getFirestore,
@@ -265,5 +266,58 @@ export async function updateBookingStatus(
     await updateDoc(doc(db, 'bookings', id), { status });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function isValidCarImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length < 8 || trimmed.length > 500) return false;
+  return /^(https:\/\/|\/src\/assets\/)[^\s]+$/.test(trimmed);
+}
+
+export async function fetchCarImageOverrides(): Promise<Record<string, string>> {
+  const path = 'car_images';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    const map: Record<string, string> = {};
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as { carId?: string; imageUrl?: string };
+      if (data.carId && data.imageUrl && isValidCarImageUrl(data.imageUrl)) {
+        map[data.carId] = data.imageUrl;
+      }
+    });
+    return map;
+  } catch (error) {
+    console.warn('Could not load custom vehicle photos:', error instanceof Error ? error.message : String(error));
+    return {};
+  }
+}
+
+export async function saveCarImageOverride(carId: string, imageUrl: string): Promise<string> {
+  const cleanId = carId.trim().slice(0, 32);
+  const cleanUrl = imageUrl.trim();
+  if (!isValidCarImageUrl(cleanUrl)) {
+    throw new Error('Please enter a valid https:// image URL (no spaces, max 500 characters).');
+  }
+  const path = `car_images/${cleanId}`;
+  try {
+    await setDoc(doc(db, 'car_images', cleanId), {
+      carId: cleanId,
+      imageUrl: cleanUrl,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanUrl;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCarImageOverride(carId: string): Promise<void> {
+  const cleanId = carId.trim().slice(0, 32);
+  const path = `car_images/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'car_images', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

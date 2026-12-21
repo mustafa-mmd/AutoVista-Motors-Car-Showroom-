@@ -16,6 +16,8 @@ export interface Car {
   transmission: TransmissionType;
   bodyType: BodyType;
   color: string;
+  paintHex?: string;
+  hasExactPhoto?: boolean;
   interiorColor: string;
   engine: string;
   horsepower: number;

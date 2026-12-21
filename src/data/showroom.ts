@@ -20,12 +20,12 @@ export const BODY_TYPE_CARDS: {
   {
     type: 'SUV',
     subtitle: 'Commanding space & AWD',
-    image: '/src/assets/images/car_suv_obsidian_1797665571172.jpg',
+    image: '/src/assets/images/av014_mercedes_glc300_suv_1797851176796.jpg',
   },
   {
     type: 'Sedan',
     subtitle: 'Executive poise & pace',
-    image: '/src/assets/images/car_sedan_crimson_1797665570355.jpg',
+    image: '/src/assets/images/av011_bmw_330i_msport_1797851177550.jpg',
   },
   {
     type: 'Hatchback',
@@ -35,7 +35,7 @@ export const BODY_TYPE_CARDS: {
   {
     type: 'Electric',
     subtitle: 'Zero-emission touring',
-    image: '/src/assets/images/car_electric_silver_1797665569217.jpg',
+    image: '/src/assets/images/av015_tesla_model3_silver_1797851176574.jpg',
   },
 ];
 

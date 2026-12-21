@@ -22,6 +22,7 @@ import {
   downloadIcsFile,
   formatCurrency,
 } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 import type { TestDriveBooking } from '../types/index.ts';
 
 const bookingSchema = z.object({
@@ -63,6 +64,7 @@ export function TestDrivePage() {
     'Check live showroom calendar availability and schedule a private test drive in three simple steps.',
   );
 
+  const { getPrimaryImage } = useVehicleMedia();
   const { search } = useRouter();
   const availableCars = useMemo(() => SEED_CARS.filter((c) => c.status !== 'Sold'), []);
 
@@ -474,7 +476,9 @@ export function TestDrivePage() {
                     }`}
                   >
                     <VehicleImage
-                      src={car.images[0]}
+                      src={getPrimaryImage(car)}
+                      car={car}
+                      compact
                       alt={`${car.year} ${car.make} ${car.model}`}
                       className="w-24 h-18 rounded-lg shrink-0"
                     />
@@ -503,7 +507,9 @@ export function TestDrivePage() {
             <div className="flex items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
               <div className="flex items-center gap-4">
                 <VehicleImage
-                  src={selectedCar.images[0]}
+                  src={getPrimaryImage(selectedCar)}
+                  car={selectedCar}
+                  compact
                   alt={`${selectedCar.make} ${selectedCar.model}`}
                   className="w-20 h-15 rounded-lg shrink-0"
                 />

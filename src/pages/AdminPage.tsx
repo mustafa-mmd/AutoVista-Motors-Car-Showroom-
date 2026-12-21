@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, limit, onSnapshot, query } from 'firebase/firestore';
-import { Download, LogOut, Shield } from 'lucide-react';
+import { Download, Image as ImageIcon, LogOut, RotateCcw, Shield } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '../components/ui/primitives.tsx';
+import { VehicleImage } from '../components/VehicleImage.tsx';
+import { Button, Input } from '../components/ui/primitives.tsx';
+import { SEED_CARS } from '../data/cars.ts';
 import {
   auth,
   db,
+  deleteCarImageOverride,
   handleFirestoreError,
+  isValidCarImageUrl,
   OperationType,
   OWNER_EMAIL,
+  saveCarImageOverride,
   signInWithGoogle,
   signOutUser,
   updateBookingStatus,
@@ -18,6 +23,7 @@ import {
   type StoredLead,
 } from '../lib/firebase.ts';
 import { usePageMeta } from '../lib/router.tsx';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 
 function downloadCsv(filename: string, headers: string[], rows: string[][]) {
   const escape = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -41,12 +47,16 @@ export function AdminPage() {
     'View and manage real customer leads and test drive bookings saved in AutoVista Motors.',
   );
 
+  const { overrides, getPrimaryImage, getImageSourceLabel, setLocalOverride, removeLocalOverride } =
+    useVehicleMedia();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState<'leads' | 'bookings'>('leads');
+  const [tab, setTab] = useState<'leads' | 'bookings' | 'photos'>('leads');
   const [leads, setLeads] = useState<StoredLead[]>([]);
   const [bookings, setBookings] = useState<StoredBooking[]>([]);
   const [signingIn, setSigningIn] = useState(false);
+  const [photoDrafts, setPhotoDrafts] = useState<Record<string, string>>({});
+  const [savingCarId, setSavingCarId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
@@ -186,14 +196,16 @@ export function AdminPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={tab === 'leads' ? exportLeadsCsv : exportBookingsCsv}
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Export CSV
-          </Button>
+          {tab !== 'photos' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={tab === 'leads' ? exportLeadsCsv : exportBookingsCsv}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => signOutUser()}>
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Sign Out
@@ -202,11 +214,11 @@ export function AdminPage() {
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]">
         <button
           type="button"
           onClick={() => setTab('leads')}
-          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer ${
+          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
             tab === 'leads' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -215,11 +227,21 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('bookings')}
-          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer ${
+          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
             tab === 'bookings' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
           Bookings ({bookings.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('photos')}
+          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+            tab === 'photos' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          Vehicle Photos ({SEED_CARS.length})
         </button>
       </div>
 
@@ -362,6 +384,136 @@ export function AdminPage() {
               </table>
             </div>
           )}
+        </div>
+      )}
+      {/* Vehicle Photos Manager */}
+      {tab === 'photos' && (
+        <div className="space-y-5">
+          <p className="text-sm text-zinc-400 max-w-3xl">
+            Paste a direct <span className="text-zinc-200">https://</span> image URL for any
+            vehicle to update its photo across Home, Inventory, Car Details, Compare, and Test
+            Drive instantly. If a link fails to load, the showroom safely falls back to that car’s
+            color-matched silhouette.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {SEED_CARS.map((car) => {
+              const savedCustom = overrides[car.id] ?? '';
+              const draftValue = photoDrafts[car.id] ?? savedCustom;
+              const trimmedDraft = draftValue.trim();
+              const isValidDraft = trimmedDraft.length > 0 && isValidCarImageUrl(trimmedDraft);
+              const previewSrc = isValidDraft ? trimmedDraft : getPrimaryImage(car);
+              const sourceLabel = getImageSourceLabel(car);
+              const isBusy = savingCarId === car.id;
+              const hasDirtyUrl = trimmedDraft !== savedCustom;
+
+              return (
+                <article
+                  key={car.id}
+                  className="glass-panel rounded-xl overflow-hidden flex flex-col"
+                >
+                  <div className="aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
+                    <VehicleImage
+                      src={previewSrc}
+                      car={car}
+                      alt={`${car.year} ${car.make} ${car.model}`}
+                      className="w-full h-full"
+                    />
+                  </div>
+
+                  <div className="p-4 flex-1 flex flex-col gap-3">
+                    <div>
+                      <p className="text-xs text-zinc-400 tabular-nums">
+                        {car.id} · {car.year} · {sourceLabel}
+                      </p>
+                      <h2 className="mt-0.5 font-display text-base font-semibold text-white">
+                        {car.make} {car.model}
+                      </h2>
+                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-white/30 shrink-0"
+                          style={{ backgroundColor: car.paintHex || '#71717A' }}
+                          aria-hidden="true"
+                        />
+                        <span>{car.color}</span>
+                      </p>
+                    </div>
+
+                    <div className="mt-auto space-y-2.5">
+                      <Input
+                        type="url"
+                        aria-label={`Image URL for ${car.make} ${car.model}`}
+                        placeholder="https://example.com/photo.jpg"
+                        value={draftValue}
+                        onChange={(e) =>
+                          setPhotoDrafts((prev) => ({ ...prev, [car.id]: e.target.value }))
+                        }
+                        className="h-10 text-xs"
+                      />
+                      {trimmedDraft.length > 0 && !isValidDraft && (
+                        <p className="text-xs text-red-400">
+                          Enter a valid https:// URL without spaces.
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          disabled={isBusy || !isValidDraft || !hasDirtyUrl}
+                          onClick={async () => {
+                            setSavingCarId(car.id);
+                            try {
+                              const saved = await saveCarImageOverride(car.id, trimmedDraft);
+                              setLocalOverride(car.id, saved);
+                              setPhotoDrafts((prev) => ({ ...prev, [car.id]: saved }));
+                              toast.success(`${car.make} ${car.model} photo updated`);
+                            } catch (err) {
+                              toast.error(
+                                err instanceof Error ? err.message : 'Could not save photo URL',
+                              );
+                            } finally {
+                              setSavingCarId(null);
+                            }
+                          }}
+                          className="flex-1 h-9 text-xs"
+                        >
+                          {isBusy ? 'Saving…' : 'Save Photo'}
+                        </Button>
+                        {savedCustom && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            aria-label={`Reset photo for ${car.make} ${car.model}`}
+                            onClick={async () => {
+                              setSavingCarId(car.id);
+                              try {
+                                await deleteCarImageOverride(car.id);
+                                removeLocalOverride(car.id);
+                                setPhotoDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[car.id];
+                                  return next;
+                                });
+                                toast.success(`${car.make} ${car.model} reset to default`);
+                              } catch {
+                                toast.error('Could not reset photo');
+                              } finally {
+                                setSavingCarId(null);
+                              }
+                            }}
+                            className="h-9 px-3 text-xs"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            Reset
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

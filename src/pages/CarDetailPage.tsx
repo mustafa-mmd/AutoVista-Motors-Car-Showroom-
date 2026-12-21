@@ -20,6 +20,7 @@ import {
   formatNumber,
   getWhatsAppHref,
 } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 import type { Car } from '../types/index.ts';
 
 interface CarDetailPageProps {
@@ -27,11 +28,15 @@ interface CarDetailPageProps {
 }
 
 export function CarDetailPage({ carId }: CarDetailPageProps) {
+  const { getGalleryImages } = useVehicleMedia();
   const [car, setCar] = useState<Car | null>(() => SEED_CARS.find((c) => c.id === carId || c.slug === carId) ?? null);
   const [similar, setSimilar] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const gallery = car ? getGalleryImages(car) : [];
+  const safeImageIdx = gallery.length > 0 ? Math.min(activeImageIdx, gallery.length - 1) : 0;
 
   usePageMeta(
     car
@@ -78,19 +83,19 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
   }, [carId]);
 
   useEffect(() => {
-    if (!lightboxOpen || !car) return;
+    if (!lightboxOpen || gallery.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxOpen(false);
       if (e.key === 'ArrowRight') {
-        setActiveImageIdx((prev) => (prev + 1) % car.images.length);
+        setActiveImageIdx((prev) => (prev + 1) % gallery.length);
       }
       if (e.key === 'ArrowLeft') {
-        setActiveImageIdx((prev) => (prev - 1 + car.images.length) % car.images.length);
+        setActiveImageIdx((prev) => (prev - 1 + gallery.length) % gallery.length);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxOpen, car]);
+  }, [lightboxOpen, gallery.length]);
 
   if (loading && !car) {
     return (
@@ -157,43 +162,50 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
         <div className="lg:col-span-7 space-y-4">
           <div className="relative group rounded-xl overflow-hidden border border-white/[0.08] bg-[#121218] aspect-[4/3]">
             <VehicleImage
-              src={car.images[activeImageIdx]}
-              alt={`${car.year} ${car.make} ${car.model} photo ${activeImageIdx + 1}`}
+              src={gallery[safeImageIdx]}
+              car={car}
+              alt={`${car.year} ${car.make} ${car.model} photo ${safeImageIdx + 1}`}
               loading="eager"
-              className="w-full h-full cursor-zoom-in"
+              className={gallery.length > 0 ? 'w-full h-full cursor-zoom-in' : 'w-full h-full'}
             />
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              aria-label="Open photo in fullscreen lightbox"
-              className="absolute bottom-4 right-4 h-10 px-3.5 rounded-lg bg-[#0B0B0F]/80 border border-white/15 backdrop-blur-md text-xs font-medium text-white inline-flex items-center gap-2 hover:border-white/35 transition-colors cursor-pointer"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Expand
-            </button>
+            {gallery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Open photo in fullscreen lightbox"
+                className="absolute bottom-4 right-4 h-10 px-3.5 rounded-lg bg-[#0B0B0F]/80 border border-white/15 backdrop-blur-md text-xs font-medium text-white inline-flex items-center gap-2 hover:border-white/35 transition-colors cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Expand
+              </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            {car.images.map((img, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActiveImageIdx(idx)}
-                aria-label={`View image ${idx + 1}`}
-                className={`relative aspect-[4/3] rounded-lg overflow-hidden border transition-all cursor-pointer ${
-                  activeImageIdx === idx
-                    ? 'border-[#E11D2E] ring-1 ring-[#E11D2E]'
-                    : 'border-white/[0.08] opacity-70 hover:opacity-100'
-                }`}
-              >
-                <VehicleImage
-                  src={img}
-                  alt={`${car.make} ${car.model} thumbnail ${idx + 1}`}
-                  className="w-full h-full"
-                />
-              </button>
-            ))}
-          </div>
+          {gallery.length > 1 && (
+            <div className="grid grid-cols-3 gap-3">
+              {gallery.map((img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveImageIdx(idx)}
+                  aria-label={`View image ${idx + 1}`}
+                  className={`relative aspect-[4/3] rounded-lg overflow-hidden border transition-all cursor-pointer ${
+                    safeImageIdx === idx
+                      ? 'border-[#E11D2E] ring-1 ring-[#E11D2E]'
+                      : 'border-white/[0.08] opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <VehicleImage
+                    src={img}
+                    car={car}
+                    compact
+                    alt={`${car.make} ${car.model} thumbnail ${idx + 1}`}
+                    className="w-full h-full"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Sticky Purchase Summary */}
@@ -351,7 +363,7 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
             size="icon"
             aria-label="Previous image"
             onClick={() =>
-              setActiveImageIdx((prev) => (prev - 1 + car.images.length) % car.images.length)
+              setActiveImageIdx((prev) => (prev - 1 + gallery.length) % gallery.length)
             }
             className="absolute left-4 sm:left-8 bg-white/10 hover:bg-white/20 text-white rounded-full h-12 w-12"
           >
@@ -360,13 +372,14 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
 
           <div className="max-w-5xl w-full max-h-[82vh] flex flex-col items-center gap-4">
             <VehicleImage
-              src={car.images[activeImageIdx]}
+              src={gallery[safeImageIdx]}
+              car={car}
               alt={`${car.year} ${car.make} ${car.model} full view`}
               loading="eager"
               className="w-full max-h-[75vh] object-contain rounded-lg"
             />
             <p className="text-xs text-zinc-400 tabular-nums">
-              {activeImageIdx + 1} / {car.images.length} — {car.year} {car.make} {car.model}
+              {safeImageIdx + 1} / {gallery.length} — {car.year} {car.make} {car.model}
             </p>
           </div>
 
@@ -374,7 +387,7 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
             variant="ghost"
             size="icon"
             aria-label="Next image"
-            onClick={() => setActiveImageIdx((prev) => (prev + 1) % car.images.length)}
+            onClick={() => setActiveImageIdx((prev) => (prev + 1) % gallery.length)}
             className="absolute right-4 sm:right-8 bg-white/10 hover:bg-white/20 text-white rounded-full h-12 w-12"
           >
             <ChevronRight className="h-5 w-5" />

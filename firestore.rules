@@ -142,7 +142,30 @@ service cloud.firestore {
       allow delete: if isValidId(slotKey) && isAdmin();
     }
 
-    // 7. Admin Directory (Locked down: read self only, managed via console)
+    // 7. Car Image Overrides (Zero PII: public catalog read, verified owner write/delete)
+    function isValidCarImage(data) {
+      return data.keys().hasAll(['carId', 'imageUrl', 'updatedAt'])
+        && data.keys().hasOnly(['carId', 'imageUrl', 'updatedAt'])
+        && data.carId is string && data.carId.size() >= 2 && data.carId.size() <= 32 && data.carId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.imageUrl is string && data.imageUrl.size() >= 8 && data.imageUrl.size() <= 500
+        && data.imageUrl.matches('^(https://|/src/assets/)[^\\s]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    match /car_images/{carId} {
+      allow get: if isValidId(carId);
+      allow list: if resource.data.carId is string;
+
+      allow create, update: if isValidId(carId)
+        && isAdmin()
+        && isValidCarImage(incoming())
+        && incoming().carId == carId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(carId) && isAdmin();
+    }
+
+    // 8. Admin Directory (Locked down: read self only, managed via console)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
       allow list, create, update, delete: if false;

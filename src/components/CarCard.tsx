@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { Link } from '../lib/router.tsx';
 import { calculateEmi, cn, formatCurrency, formatNumber } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 import type { Car } from '../types/index.ts';
 import { VehicleImage } from './VehicleImage.tsx';
 
@@ -10,6 +11,8 @@ interface CarCardProps {
 }
 
 export function CarCard({ car, layout = 'grid' }: CarCardProps) {
+  const { getPrimaryImage } = useVehicleMedia();
+  const primarySrc = getPrimaryImage(car);
   const estEmi = calculateEmi(car.price, Math.round(car.price * 0.2), 6.49, 60);
 
   if (layout === 'list') {
@@ -18,7 +21,8 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
         <Link href={`/cars/${car.id}`} className="flex flex-col md:flex-row items-stretch">
           <div className="relative md:w-80 lg:w-96 shrink-0 aspect-[4/3] md:aspect-auto bg-[#0E0E14] overflow-hidden">
             <VehicleImage
-              src={car.images[0]}
+              src={primarySrc}
+              car={car}
               alt={`${car.year} ${car.make} ${car.model} ${car.trim}`}
               className="w-full h-full transition-transform duration-500 group-hover:scale-[1.03]"
             />
@@ -80,7 +84,8 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
       <Link href={`/cars/${car.id}`} className="flex flex-col h-full">
         <div className="relative aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
           <VehicleImage
-            src={car.images[0]}
+            src={primarySrc}
+            car={car}
             alt={`${car.year} ${car.make} ${car.model} ${car.trim}`}
             className="w-full h-full transition-transform duration-500 group-hover:scale-[1.04]"
           />

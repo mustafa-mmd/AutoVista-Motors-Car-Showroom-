@@ -5,6 +5,7 @@ import { AutoVistaAssistant } from './components/AutoVistaAssistant.tsx';
 import { Footer } from './components/Footer.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { RouterProvider, useRouter } from './lib/router.tsx';
+import { VehicleMediaProvider } from './lib/vehicle-media.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { CarDetailPage } from './pages/CarDetailPage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
@@ -68,26 +69,28 @@ function RouteView() {
 export default function App() {
   return (
     <RouterProvider>
-      <SmoothScrollManager />
-      <div className="min-h-screen flex flex-col bg-[#0B0B0F] text-white font-sans">
-        <Navbar />
-        <main className="flex-1">
-          <RouteView />
-        </main>
-        <Footer />
-        <AutoVistaAssistant />
-        <Toaster
-          theme="dark"
-          position="top-right"
-          toastOptions={{
-            style: {
-              background: '#121218',
-              border: '1px solid rgba(255,255,255,0.12)',
-              color: '#ffffff',
-            },
-          }}
-        />
-      </div>
+      <VehicleMediaProvider>
+        <SmoothScrollManager />
+        <div className="min-h-screen flex flex-col bg-[#0B0B0F] text-white font-sans">
+          <Navbar />
+          <main className="flex-1">
+            <RouteView />
+          </main>
+          <Footer />
+          <AutoVistaAssistant />
+          <Toaster
+            theme="dark"
+            position="top-right"
+            toastOptions={{
+              style: {
+                background: '#121218',
+                border: '1px solid rgba(255,255,255,0.12)',
+                color: '#ffffff',
+              },
+            }}
+          />
+        </div>
+      </VehicleMediaProvider>
     </RouterProvider>
   );
 }

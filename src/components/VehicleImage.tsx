@@ -1,18 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CarFront } from 'lucide-react';
 import { cn } from '../lib/utils.ts';
+import type { Car } from '../types/index.ts';
+import { VehicleSilhouette } from './VehicleSilhouette.tsx';
 
 interface VehicleImageProps {
-  src: string;
+  src?: string;
   alt: string;
+  car?: Car;
+  compact?: boolean;
   className?: string;
   loading?: 'lazy' | 'eager';
 }
 
-export function VehicleImage({ src, alt, className, loading = 'lazy' }: VehicleImageProps) {
+export function VehicleImage({
+  src,
+  alt,
+  car,
+  compact = false,
+  className,
+  loading = 'lazy',
+}: VehicleImageProps) {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   if (failed || !src) {
+    if (car) {
+      return <VehicleSilhouette car={car} compact={compact} className={className} />;
+    }
     return (
       <div
         role="img"
