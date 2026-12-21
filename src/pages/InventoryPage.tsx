@@ -2,19 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { LayoutGrid, List, SlidersHorizontal, X } from 'lucide-react';
 import { CarCard } from '../components/CarCard.tsx';
 import { Button, Input, Label, Select, Skeleton } from '../components/ui/primitives.tsx';
-import { SEED_CARS } from '../data/cars.ts';
 import { filterCarsLocal } from '../lib/data-source.ts';
 import { usePageMeta, useRouter } from '../lib/router.tsx';
 import { formatCurrency } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 import type { CarFilterParams, PaginatedCarsResponse } from '../types/index.ts';
 
 const PAGE_SIZE = 6;
-const ALL_MAKES = Array.from(new Set(SEED_CARS.map((c) => c.make))).sort();
-const BODY_TYPES = ['All', 'SUV', 'Sedan', 'Hatchback', 'Coupe', 'Electric'];
+const BODY_TYPES = ['All', 'SUV', 'Sedan', 'Hatchback', 'Coupe', 'Electric', 'Pickup'];
 const FUELS = ['All', 'Petrol', 'Diesel', 'Hybrid', 'Electric'];
 const TRANSMISSIONS = ['All', 'Automatic', 'Manual'];
 const STATUSES = ['All', 'Available', 'Reserved', 'Sold'];
-const YEARS = ['2021', '2022', '2023', '2024', '2025', '2026'];
+const YEARS = ['2020', '2021', '2022', '2023', '2024', '2025', '2026'];
 
 export function InventoryPage() {
   usePageMeta(
@@ -22,6 +21,11 @@ export function InventoryPage() {
     'Filter certified luxury SUVs, sedans, hatchbacks, and electric vehicles by brand, fuel type, transmission, year, and price.',
   );
 
+  const { allCars } = useVehicleMedia();
+  const ALL_MAKES = useMemo(
+    () => Array.from(new Set(allCars.map((c) => c.make))).sort(),
+    [allCars],
+  );
   const { search, navigate } = useRouter();
   const initialParams = useMemo(() => new URLSearchParams(search), [search]);
 
@@ -32,7 +36,7 @@ export function InventoryPage() {
   const [fuel, setFuel] = useState(initialParams.get('fuel') ?? 'All');
   const [transmission, setTransmission] = useState(initialParams.get('transmission') ?? 'All');
   const [status, setStatus] = useState(initialParams.get('status') ?? 'All');
-  const [minYear, setMinYear] = useState(initialParams.get('minYear') ?? '2021');
+  const [minYear, setMinYear] = useState(initialParams.get('minYear') ?? '2020');
   const [maxYear, setMaxYear] = useState(initialParams.get('maxYear') ?? '2026');
   const [maxPrice, setMaxPrice] = useState(Number(initialParams.get('maxPrice')) || 75000);
   const [sort, setSort] = useState<NonNullable<CarFilterParams['sort']>>(
@@ -55,7 +59,7 @@ export function InventoryPage() {
     setFuel(sp.get('fuel') ?? 'All');
     setTransmission(sp.get('transmission') ?? 'All');
     setStatus(sp.get('status') ?? 'All');
-    setMinYear(sp.get('minYear') ?? '2021');
+    setMinYear(sp.get('minYear') ?? '2020');
     setMaxYear(sp.get('maxYear') ?? '2026');
     setMaxPrice(Number(sp.get('maxPrice')) || 75000);
     setSort((sp.get('sort') as CarFilterParams['sort']) || 'featured');
@@ -86,41 +90,31 @@ export function InventoryPage() {
         window.history.replaceState({}, '', nextUrl);
       }
 
-      try {
-        const res = await fetch(`/api/cars?${query.toString()}`, { signal: controller.signal });
-        if (!res.ok) throw new Error('Inventory API error');
-        const json = (await res.json()) as PaginatedCarsResponse;
-        setData(json);
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-        // Graceful fallback if server API is unavailable in static preview mode
-        setData(
-          filterCarsLocal(SEED_CARS, {
-            q,
-            make,
-            model,
-            bodyType,
-            fuel,
-            transmission,
-            status,
-            minYear: Number(minYear),
-            maxYear: Number(maxYear),
-            maxPrice,
-            sort,
-            page,
-            limit: PAGE_SIZE,
-          }),
-        );
-      } finally {
-        setLoading(false);
-      }
-    }, 180);
+      setData(
+        filterCarsLocal(allCars, {
+          q,
+          make,
+          model,
+          bodyType,
+          fuel,
+          transmission,
+          status,
+          minYear: Number(minYear),
+          maxYear: Number(maxYear),
+          maxPrice,
+          sort,
+          page,
+          limit: PAGE_SIZE,
+        }),
+      );
+      setLoading(false);
+    }, 100);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, make, model, bodyType, fuel, transmission, status, minYear, maxYear, maxPrice, sort, page]);
+  }, [allCars, q, make, model, bodyType, fuel, transmission, status, minYear, maxYear, maxPrice, sort, page]);
 
   const resetFilters = () => {
     setQ('');
@@ -130,7 +124,7 @@ export function InventoryPage() {
     setFuel('All');
     setTransmission('All');
     setStatus('All');
-    setMinYear('2021');
+    setMinYear('2020');
     setMaxYear('2026');
     setMaxPrice(75000);
     setSort('featured');
@@ -518,7 +512,7 @@ export function InventoryPage() {
               </h3>
               <p className="text-sm text-zinc-400 max-w-md mx-auto">
                 Try increasing your max price, clearing the keyword search, or resetting filters to
-                view all {SEED_CARS.length} vehicles.
+                view all {allCars.length} vehicles.
               </p>
               <Button onClick={resetFilters} variant="primary" size="md">
                 Reset All Filters

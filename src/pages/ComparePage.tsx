@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { ArrowUpRight, ExternalLink, Search } from 'lucide-react';
 import { Button, Input, Select, Skeleton } from '../components/ui/primitives.tsx';
 import { VehicleImage } from '../components/VehicleImage.tsx';
-import { SEED_CARS } from '../data/cars.ts';
 import { Link, usePageMeta } from '../lib/router.tsx';
 import { calculateEmi, formatCurrency, formatNumber } from '../lib/utils.ts';
 import { useVehicleMedia } from '../lib/vehicle-media.tsx';
@@ -34,7 +33,7 @@ export function ComparePage() {
     'Compare up to three showroom vehicles side-by-side and search vehicle reviews, specs, and pricing benchmarks.',
   );
 
-  const { getPrimaryImage } = useVehicleMedia();
+  const { allCars, getPrimaryImage } = useVehicleMedia();
   const [selectedIds, setSelectedIds] = useState<[string, string, string]>([
     'AV-002',
     'AV-014',
@@ -46,7 +45,7 @@ export function ComparePage() {
   const [researchError, setResearchError] = useState('');
 
   const comparedCars = selectedIds.map(
-    (id) => SEED_CARS.find((c) => c.id === id) ?? SEED_CARS[0],
+    (id) => allCars.find((c) => c.id === id) ?? allCars[0],
   );
 
   const updateSlot = (slotIdx: 0 | 1 | 2, carId: string) => {
@@ -117,7 +116,7 @@ export function ComparePage() {
         <div className="p-5 sm:p-6 border-b border-white/[0.08] grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div className="hidden md:block">
             <p className="font-display text-base font-semibold text-white">Select Vehicles</p>
-            <p className="text-xs text-zinc-400 mt-1">All 16 showroom listings available</p>
+            <p className="text-xs text-zinc-400 mt-1">All {allCars.length} showroom listings available</p>
           </div>
           {([0, 1, 2] as const).map((slotIdx) => (
             <div key={slotIdx}>
@@ -132,7 +131,7 @@ export function ComparePage() {
                 value={selectedIds[slotIdx]}
                 onChange={(e) => updateSlot(slotIdx, e.target.value)}
               >
-                {SEED_CARS.map((car) => (
+                {allCars.map((car) => (
                   <option key={car.id} value={car.id}>
                     {car.id} · {car.year} {car.make} {car.model}
                   </option>

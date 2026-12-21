@@ -1,30 +1,124 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { fetchCarImageOverrides } from './firebase.ts';
-import type { Car } from '../types/index.ts';
+import { SEED_CARS } from '../data/cars.ts';
+import {
+  DEFAULT_SHOWROOM_INFO,
+  fetchCarImageOverrides,
+  fetchInventoryFromFirestore,
+  fetchShowroomInfo,
+  type StoredInventoryItem,
+  type StoredShowroomInfo,
+} from './firebase.ts';
+import type { Car, VehicleStatus } from '../types/index.ts';
 
 const INTERIOR_PHOTO = '/src/assets/images/car_interior_cockpit_1797665570974.jpg';
 
+const COLOR_HEX_MAP: Record<string, string> = {
+  white: '#F1F5F9',
+  black: '#1C1D24',
+  silver: '#CBD5E1',
+  gray: '#64748B',
+  grey: '#64748B',
+  red: '#DC2626',
+  blue: '#2563EB',
+  green: '#35543B',
+  yellow: '#EAB308',
+  orange: '#EA580C',
+  brown: '#78350F',
+  gold: '#CA8A04',
+};
+
+function guessPaintHex(color: string): string {
+  const lower = color.toLowerCase();
+  for (const [key, hex] of Object.entries(COLOR_HEX_MAP)) {
+    if (lower.includes(key)) return hex;
+  }
+  return '#71717A';
+}
+
+function buildCarFromFirestore(item: StoredInventoryItem): Car {
+  const slug = `${item.make}-${item.model}-${item.year}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const hasImg = Boolean(item.imageUrl?.trim());
+  return {
+    id: item.id,
+    slug: `${slug}-${item.id.toLowerCase()}`,
+    make: item.make,
+    model: item.model,
+    trim: item.bodyType,
+    year: item.year,
+    price: item.price,
+    mileage: item.mileage,
+    fuel: item.fuel,
+    transmission: item.transmission,
+    bodyType: item.bodyType,
+    color: item.color,
+    paintHex: guessPaintHex(item.color),
+    hasExactPhoto: hasImg,
+    interiorColor: 'Showroom Standard Interior',
+    engine: item.fuel === 'Electric' ? 'Electric Drive Motor' : `${item.fuel} Powertrain`,
+    horsepower: item.fuel === 'Electric' ? 320 : item.bodyType === 'Pickup' ? 200 : 180,
+    drivetrain: item.bodyType === 'SUV' || item.bodyType === 'Pickup' ? '4WD / AWD' : 'FWD / RWD',
+    seats: item.bodyType === 'Coupe' ? 4 : 5,
+    acceleration: 'N/A',
+    images: hasImg ? [item.imageUrl] : [],
+    features: [
+      '210-Point Certified Inspection',
+      '7-Day Return Guarantee',
+      'Transparent Showroom Financing',
+      'Live Test Drive Booking Available',
+    ],
+    status: item.status,
+    featured: false,
+    description: `${item.year} ${item.make} ${item.model} finished in ${item.color}. Listed directly via AutoVista Motors live Firestore inventory.`,
+  };
+}
+
 interface VehicleMediaContextValue {
+  allCars: Car[];
   overrides: Record<string, string>;
+  inventoryMap: Record<string, StoredInventoryItem>;
+  showroomInfo: Omit<StoredShowroomInfo, 'updatedAt'>;
   loaded: boolean;
   getPrimaryImage: (car: Car) => string;
   getGalleryImages: (car: Car) => string[];
+  getEffectiveStatus: (car: Car) => VehicleStatus;
   getImageSourceLabel: (car: Car) => 'Custom URL' | 'Studio photo' | 'Studio silhouette';
+  isSeedVehicle: (carId: string) => boolean;
   setLocalOverride: (carId: string, url: string) => void;
   removeLocalOverride: (carId: string) => void;
+  setLocalInventoryStatus: (carId: string, status: VehicleStatus) => void;
+  upsertLocalInventoryItem: (item: StoredInventoryItem) => void;
+  removeLocalInventoryItem: (carId: string) => void;
+  setLocalShowroomInfo: (info: Omit<StoredShowroomInfo, 'updatedAt'>) => void;
+  refreshInventory: () => Promise<void>;
 }
 
+const SEED_ID_SET = new Set(SEED_CARS.map((c) => c.id));
 const VehicleMediaContext = createContext<VehicleMediaContextValue | null>(null);
 
 export function VehicleMediaProvider({ children }: { children: React.ReactNode }) {
   const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [inventoryMap, setInventoryMap] = useState<Record<string, StoredInventoryItem>>({});
+  const [showroomInfo, setShowroomInfo] = useState<Omit<StoredShowroomInfo, 'updatedAt'>>(
+    DEFAULT_SHOWROOM_INFO,
+  );
   const [loaded, setLoaded] = useState(false);
+
+  const refreshInventory = useCallback(async () => {
+    const inv = await fetchInventoryFromFirestore();
+    setInventoryMap(inv);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchCarImageOverrides()
-      .then((map) => {
-        if (active) setOverrides(map);
+    Promise.all([fetchCarImageOverrides(), fetchInventoryFromFirestore(), fetchShowroomInfo()])
+      .then(([imgMap, invMap, info]) => {
+        if (!active) return;
+        setOverrides(imgMap);
+        setInventoryMap(invMap);
+        setShowroomInfo(info);
       })
       .finally(() => {
         if (active) setLoaded(true);
@@ -33,6 +127,33 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
       active = false;
     };
   }, []);
+
+  const allCars = useMemo<Car[]>(() => {
+    const mergedSeeds = SEED_CARS.map((seed) => {
+      const live = inventoryMap[seed.id];
+      if (!live) return seed;
+      return {
+        ...seed,
+        make: live.make,
+        model: live.model,
+        year: live.year,
+        bodyType: live.bodyType,
+        price: live.price,
+        mileage: live.mileage,
+        fuel: live.fuel,
+        transmission: live.transmission,
+        color: live.color,
+        status: live.status,
+      };
+    });
+    const customCars = Object.values(inventoryMap)
+      .filter((item) => !SEED_ID_SET.has(item.id))
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(buildCarFromFirestore);
+    return [...mergedSeeds, ...customCars];
+  }, [inventoryMap]);
+
+  const isSeedVehicle = useCallback((carId: string) => SEED_ID_SET.has(carId), []);
 
   const setLocalOverride = useCallback((carId: string, url: string) => {
     setOverrides((prev) => ({ ...prev, [carId]: url }));
@@ -46,49 +167,98 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
     });
   }, []);
 
+  const setLocalInventoryStatus = useCallback((carId: string, status: VehicleStatus) => {
+    setInventoryMap((prev) => {
+      const existing = prev[carId];
+      if (!existing) return prev;
+      return { ...prev, [carId]: { ...existing, status } };
+    });
+  }, []);
+
+  const upsertLocalInventoryItem = useCallback((item: StoredInventoryItem) => {
+    setInventoryMap((prev) => ({ ...prev, [item.id]: item }));
+  }, []);
+
+  const removeLocalInventoryItem = useCallback((carId: string) => {
+    setInventoryMap((prev) => {
+      const next = { ...prev };
+      delete next[carId];
+      return next;
+    });
+  }, []);
+
   const getPrimaryImage = useCallback(
-    (car: Car) => overrides[car.id] || car.images[0] || '',
-    [overrides],
+    (car: Car) => overrides[car.id] || inventoryMap[car.id]?.imageUrl || car.images[0] || '',
+    [overrides, inventoryMap],
   );
 
   const getGalleryImages = useCallback(
     (car: Car) => {
-      const custom = overrides[car.id];
+      const custom = overrides[car.id] || inventoryMap[car.id]?.imageUrl;
       if (custom) {
         return custom === INTERIOR_PHOTO ? [custom] : [custom, INTERIOR_PHOTO];
       }
       return car.images;
     },
-    [overrides],
+    [overrides, inventoryMap],
+  );
+
+  const getEffectiveStatus = useCallback(
+    (car: Car): VehicleStatus => inventoryMap[car.id]?.status || car.status,
+    [inventoryMap],
   );
 
   const getImageSourceLabel = useCallback(
     (car: Car): 'Custom URL' | 'Studio photo' | 'Studio silhouette' => {
-      if (overrides[car.id]) return 'Custom URL';
+      if (overrides[car.id] || inventoryMap[car.id]?.imageUrl) return 'Custom URL';
       if (car.images[0]) return 'Studio photo';
       return 'Studio silhouette';
     },
-    [overrides],
+    [overrides, inventoryMap],
   );
+
+  const setLocalShowroomInfo = useCallback((info: Omit<StoredShowroomInfo, 'updatedAt'>) => {
+    setShowroomInfo(info);
+  }, []);
 
   const value = useMemo(
     () => ({
+      allCars,
       overrides,
+      inventoryMap,
+      showroomInfo,
       loaded,
       getPrimaryImage,
       getGalleryImages,
+      getEffectiveStatus,
       getImageSourceLabel,
+      isSeedVehicle,
       setLocalOverride,
       removeLocalOverride,
+      setLocalInventoryStatus,
+      upsertLocalInventoryItem,
+      removeLocalInventoryItem,
+      setLocalShowroomInfo,
+      refreshInventory,
     }),
     [
+      allCars,
       overrides,
+      inventoryMap,
+      showroomInfo,
       loaded,
       getPrimaryImage,
       getGalleryImages,
+      getEffectiveStatus,
       getImageSourceLabel,
+      isSeedVehicle,
       setLocalOverride,
       removeLocalOverride,
+      setLocalInventoryStatus,
+      upsertLocalInventoryItem,
+      removeLocalInventoryItem,
+      setLocalShowroomInfo,
+      refreshInventory,
     ],
   );
 

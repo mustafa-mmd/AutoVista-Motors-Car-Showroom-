@@ -11,8 +11,9 @@ interface CarCardProps {
 }
 
 export function CarCard({ car, layout = 'grid' }: CarCardProps) {
-  const { getPrimaryImage } = useVehicleMedia();
+  const { getPrimaryImage, getEffectiveStatus } = useVehicleMedia();
   const primarySrc = getPrimaryImage(car);
+  const effectiveStatus = getEffectiveStatus(car);
   const estEmi = calculateEmi(car.price, Math.round(car.price * 0.2), 6.49, 60);
 
   if (layout === 'list') {
@@ -26,9 +27,9 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
               alt={`${car.year} ${car.make} ${car.model} ${car.trim}`}
               className="w-full h-full transition-transform duration-500 group-hover:scale-[1.03]"
             />
-            {car.status !== 'Available' && (
+            {effectiveStatus !== 'Available' && (
               <span className="absolute top-3 left-3 text-xs font-medium px-2.5 py-1 rounded bg-[#0B0B0F]/85 text-white border border-white/15">
-                {car.status}
+                {effectiveStatus}
               </span>
             )}
           </div>
@@ -89,14 +90,14 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
             alt={`${car.year} ${car.make} ${car.model} ${car.trim}`}
             className="w-full h-full transition-transform duration-500 group-hover:scale-[1.04]"
           />
-          {car.status !== 'Available' && (
+          {effectiveStatus !== 'Available' && (
             <span
               className={cn(
                 'absolute top-3 left-3 text-xs font-medium px-2.5 py-1 rounded bg-[#0B0B0F]/85 border border-white/15',
-                car.status === 'Reserved' ? 'text-amber-300' : 'text-zinc-300',
+                effectiveStatus === 'Reserved' ? 'text-amber-300' : 'text-zinc-300',
               )}
             >
-              {car.status}
+              {effectiveStatus}
             </span>
           )}
         </div>

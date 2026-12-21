@@ -14,7 +14,6 @@ import {
 import { toast } from 'sonner';
 import { Button, Input, Label, Textarea } from '../components/ui/primitives.tsx';
 import { VehicleImage } from '../components/VehicleImage.tsx';
-import { SEED_CARS } from '../data/cars.ts';
 import { fetchBookedSlotsForDate, saveBookingToFirestore } from '../lib/firebase.ts';
 import { Link, usePageMeta, useRouter } from '../lib/router.tsx';
 import {
@@ -64,9 +63,9 @@ export function TestDrivePage() {
     'Check live showroom calendar availability and schedule a private test drive in three simple steps.',
   );
 
-  const { getPrimaryImage } = useVehicleMedia();
+  const { allCars, getPrimaryImage, showroomInfo } = useVehicleMedia();
   const { search } = useRouter();
-  const availableCars = useMemo(() => SEED_CARS.filter((c) => c.status !== 'Sold'), []);
+  const availableCars = useMemo(() => allCars.filter((c) => c.status !== 'Sold'), [allCars]);
 
   const preselectedCar = useMemo(() => {
     const sp = new URLSearchParams(search);
@@ -216,7 +215,7 @@ export function TestDrivePage() {
       let preview = {
         to: values.email,
         subject: `AutoVista Motors — Test Drive Confirmed (${savedId})`,
-        body: `Hi ${values.name},\n\nYour private test drive is confirmed:\n- Reference: ${savedId}\n- Vehicle: ${values.carId} (${carLabel})\n- Date: ${values.date}\n- Time Slot: ${values.timeSlot}\n- Location: 8420 Sunset Blvd, West Hollywood, CA 90069\n\nPlease bring a valid driver's license.`,
+        body: `Hi ${values.name},\n\nYour private test drive is confirmed:\n- Reference: ${savedId}\n- Vehicle: ${values.carId} (${carLabel})\n- Date: ${values.date}\n- Time Slot: ${values.timeSlot}\n- Location: ${showroomInfo.address}\n\nPlease bring a valid driver's license.`,
       };
 
       // 2. Also forward to Express API -> N8N_WEBHOOK_URL (Google Sheets / Calendar / Gmail)
@@ -253,6 +252,7 @@ export function TestDrivePage() {
       date: confirmation.date,
       slot: confirmation.timeSlot,
       details: `Ref: ${confirmation.id}\nVehicle: ${confirmation.carId} — ${confirmation.carLabel}\nDriver: ${confirmation.name} (${confirmation.phone})`,
+      location: showroomInfo.address,
     });
 
     const copyReceipt = async () => {
@@ -341,6 +341,7 @@ export function TestDrivePage() {
                   date: confirmation.date,
                   slot: confirmation.timeSlot,
                   description: `Ref: ${confirmation.id} | Vehicle: ${confirmation.carId} (${confirmation.carLabel})`,
+                  location: showroomInfo.address,
                 })
               }
             >

@@ -28,8 +28,8 @@ interface CarDetailPageProps {
 }
 
 export function CarDetailPage({ carId }: CarDetailPageProps) {
-  const { getGalleryImages } = useVehicleMedia();
-  const [car, setCar] = useState<Car | null>(() => SEED_CARS.find((c) => c.id === carId || c.slug === carId) ?? null);
+  const { allCars, getGalleryImages, getEffectiveStatus } = useVehicleMedia();
+  const [car, setCar] = useState<Car | null>(() => allCars.find((c) => c.id === carId || c.slug === carId) ?? SEED_CARS.find((c) => c.id === carId || c.slug === carId) ?? null);
   const [similar, setSimilar] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -52,6 +52,22 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
 
     async function load() {
       setLoading(true);
+      const found =
+        allCars.find((c) => c.id === carId || c.slug === carId) ?? null;
+      if (found) {
+        setCar(found);
+        setSimilar(
+          allCars
+            .filter(
+              (item) =>
+                item.id !== found.id &&
+                (item.bodyType === found.bodyType || item.fuel === found.fuel),
+            )
+            .slice(0, 3),
+        );
+        setLoading(false);
+        return;
+      }
       try {
         const res = await fetch(`/api/cars/${encodeURIComponent(carId)}`, {
           signal: controller.signal,
@@ -62,17 +78,8 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
         setSimilar(json.similar);
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
-        const found = SEED_CARS.find((c) => c.id === carId || c.slug === carId) ?? null;
-        setCar(found);
-        setSimilar(
-          found
-            ? SEED_CARS.filter(
-                (item) =>
-                  item.id !== found.id &&
-                  (item.bodyType === found.bodyType || item.fuel === found.fuel),
-              ).slice(0, 3)
-            : [],
-        );
+        setCar(null);
+        setSimilar([]);
       } finally {
         setLoading(false);
       }
@@ -80,7 +87,7 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
 
     load();
     return () => controller.abort();
-  }, [carId]);
+  }, [carId, allCars]);
 
   useEffect(() => {
     if (!lightboxOpen || gallery.length === 0) return;
@@ -212,7 +219,7 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
         <div className="lg:col-span-5 lg:sticky lg:top-24 glass-panel rounded-xl p-6 sm:p-8 space-y-6">
           <div>
             <p className="text-xs font-medium text-zinc-400">
-              {car.year} · {car.make} · {car.status}
+              {car.year} · {car.make} · {getEffectiveStatus(car)}
             </p>
             <h1 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
               {car.model}

@@ -1,29 +1,112 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, limit, onSnapshot, query } from 'firebase/firestore';
-import { Download, Image as ImageIcon, LogOut, RotateCcw, Shield } from 'lucide-react';
+import {
+  Building2,
+  Database,
+  Download,
+  Image as ImageIcon,
+  LogOut,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Shield,
+  Trash2,
+  Webhook,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { VehicleImage } from '../components/VehicleImage.tsx';
-import { Button, Input } from '../components/ui/primitives.tsx';
+import { Button, Input, Label, Select, Textarea } from '../components/ui/primitives.tsx';
 import { SEED_CARS } from '../data/cars.ts';
 import {
   auth,
   db,
+  deleteBookingAndReleaseSlot,
   deleteCarImageOverride,
+  deleteInventoryVehicle,
+  deleteLead,
   handleFirestoreError,
   isValidCarImageUrl,
   OperationType,
   OWNER_EMAIL,
+  releaseBookedSlot,
   saveCarImageOverride,
+  saveInventoryVehicle,
+  saveShowroomInfo,
+  seedInventoryToFirestore,
   signInWithGoogle,
   signOutUser,
   updateBookingStatus,
+  updateInventoryVehicleStatus,
   updateLeadStatus,
   type StoredBooking,
+  type StoredInventoryItem,
   type StoredLead,
+  type StoredShowroomInfo,
 } from '../lib/firebase.ts';
 import { usePageMeta } from '../lib/router.tsx';
 import { useVehicleMedia } from '../lib/vehicle-media.tsx';
+import type { BodyType, Car, FuelType, TransmissionType, VehicleStatus } from '../types/index.ts';
+
+const BODY_TYPES: BodyType[] = ['SUV', 'Sedan', 'Hatchback', 'Coupe', 'Electric', 'Pickup'];
+const FUEL_TYPES: FuelType[] = ['Petrol', 'Diesel', 'Hybrid', 'Electric'];
+const TRANSMISSION_TYPES: TransmissionType[] = ['Automatic', 'Manual'];
+const VEHICLE_STATUSES: VehicleStatus[] = ['Available', 'Reserved', 'Sold'];
+
+interface VehicleFormState {
+  id: string;
+  make: string;
+  model: string;
+  year: string;
+  bodyType: BodyType;
+  price: string;
+  mileage: string;
+  fuel: FuelType;
+  transmission: TransmissionType;
+  color: string;
+  status: VehicleStatus;
+  imageUrl: string;
+}
+
+function suggestNextCarId(cars: Car[]): string {
+  let maxNum = 0;
+  for (const car of cars) {
+    const match = car.id.match(/^AV-(\d+)$/i);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `AV-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+function createEmptyVehicleForm(cars: Car[]): VehicleFormState {
+  return {
+    id: suggestNextCarId(cars),
+    make: '',
+    model: '',
+    year: String(new Date().getFullYear()),
+    bodyType: 'SUV',
+    price: '',
+    mileage: '0',
+    fuel: 'Petrol',
+    transmission: 'Automatic',
+    color: '',
+    status: 'Available',
+    imageUrl: '',
+  };
+}
+
+function mirrorInventoryToWebhook(action: 'upsert' | 'delete', car: Omit<StoredInventoryItem, 'updatedAt'>) {
+  void fetch('/api/inventory-sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, car }),
+  }).catch(() => {
+    // Non-blocking background mirror to Google Sheets via n8n
+  });
+}
 
 function downloadCsv(filename: string, headers: string[], rows: string[][]) {
   const escape = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -47,16 +130,55 @@ export function AdminPage() {
     'View and manage real customer leads and test drive bookings saved in AutoVista Motors.',
   );
 
-  const { overrides, getPrimaryImage, getImageSourceLabel, setLocalOverride, removeLocalOverride } =
-    useVehicleMedia();
+  const {
+    allCars,
+    overrides,
+    inventoryMap,
+    showroomInfo,
+    isSeedVehicle,
+    getPrimaryImage,
+    getEffectiveStatus,
+    getImageSourceLabel,
+    setLocalOverride,
+    removeLocalOverride,
+    setLocalInventoryStatus,
+    upsertLocalInventoryItem,
+    removeLocalInventoryItem,
+    setLocalShowroomInfo,
+    refreshInventory,
+  } = useVehicleMedia();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState<'leads' | 'bookings' | 'photos'>('leads');
+  const [tab, setTab] = useState<'leads' | 'bookings' | 'photos' | 'showroom'>('leads');
   const [leads, setLeads] = useState<StoredLead[]>([]);
   const [bookings, setBookings] = useState<StoredBooking[]>([]);
   const [signingIn, setSigningIn] = useState(false);
   const [photoDrafts, setPhotoDrafts] = useState<Record<string, string>>({});
   const [savingCarId, setSavingCarId] = useState<string | null>(null);
+  const [seedingInventory, setSeedingInventory] = useState(false);
+  const [editorMode, setEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
+  const [vehicleForm, setVehicleForm] = useState<VehicleFormState>(() =>
+    createEmptyVehicleForm(SEED_CARS),
+  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [savingVehicle, setSavingVehicle] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingCarId, setDeletingCarId] = useState<string | null>(null);
+  const [infoForm, setInfoForm] = useState<Omit<StoredShowroomInfo, 'updatedAt'>>(showroomInfo);
+  const [savingInfo, setSavingInfo] = useState(false);
+  const [confirmDeleteLeadId, setConfirmDeleteLeadId] = useState<string | null>(null);
+  const [confirmDeleteBookingId, setConfirmDeleteBookingId] = useState<string | null>(null);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<{
+    configured: boolean;
+    delivered: boolean;
+    message: string;
+  } | null>(null);
+  const editorRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    setInfoForm(showroomInfo);
+  }, [showroomInfo]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
@@ -183,20 +305,38 @@ export function AdminPage() {
     );
   };
 
+  const availableVehiclesCount = allCars.filter((c) => getEffectiveStatus(c) === 'Available').length;
+  const openLeadsCount = leads.filter((l) => l.status !== 'Closed').length;
+  const confirmedBookingsCount = bookings.filter((b) => b.status === 'Confirmed').length;
+
+  const jumpToAddVehicle = () => {
+    setTab('photos');
+    setFormError(null);
+    setVehicleForm(createEmptyVehicleForm(allCars));
+    setEditorMode('create');
+    setTimeout(() => {
+      editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
   return (
     <div className="pt-28 pb-24 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-[#E11D2E]">Live Cloud Database</p>
           <h1 className="mt-1 font-display text-3xl sm:text-4xl font-bold text-white">
-            Owner Inbox
+            Admin Dashboard
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Signed in as {user.email} · Real-time submissions stored in Firestore
+            Signed in as {user.email} · Manage cars, showroom info, leads, and bookings live
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {tab !== 'photos' && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button size="sm" onClick={jumpToAddVehicle} className="whitespace-nowrap">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add New Car
+          </Button>
+          {tab !== 'photos' && tab !== 'showroom' && (
             <Button
               variant="outline"
               size="sm"
@@ -211,6 +351,50 @@ export function AdminPage() {
             Sign Out
           </Button>
         </div>
+      </div>
+
+      {/* Live Firestore KPI Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => setTab('photos')}
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+        >
+          <p className="text-xs text-zinc-400">Total Vehicles</p>
+          <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
+            {allCars.length}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('photos')}
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+        >
+          <p className="text-xs text-zinc-400">Available Now</p>
+          <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
+            {availableVehiclesCount}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('leads')}
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+        >
+          <p className="text-xs text-zinc-400">Open Leads</p>
+          <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
+            {openLeadsCount}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('bookings')}
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+        >
+          <p className="text-xs text-zinc-400">Confirmed Bookings</p>
+          <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
+            {confirmedBookingsCount}
+          </p>
+        </button>
       </div>
 
       {/* Tabs */}
@@ -241,7 +425,17 @@ export function AdminPage() {
           }`}
         >
           <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          Vehicle Photos ({SEED_CARS.length})
+          Photos & Stock ({allCars.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('showroom')}
+          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            tab === 'showroom' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Showroom Info
         </button>
       </div>
 
@@ -266,6 +460,7 @@ export function AdminPage() {
                     <th className="p-4 font-medium">Budget</th>
                     <th className="p-4 font-medium">Notes</th>
                     <th className="p-4 font-medium">Status</th>
+                    <th className="p-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
@@ -306,6 +501,44 @@ export function AdminPage() {
                           <option value="Closed">Closed</option>
                         </select>
                       </td>
+                      <td className="p-4 text-right whitespace-nowrap">
+                        {confirmDeleteLeadId === lead.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  await deleteLead(lead.id);
+                                  setConfirmDeleteLeadId(null);
+                                  toast.success('Lead removed');
+                                } catch {
+                                  toast.error('Could not delete lead');
+                                }
+                              }}
+                              className="h-7 px-2 text-xs bg-red-600 hover:bg-red-500 text-white"
+                            >
+                              Delete
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirmDeleteLeadId(null)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Delete lead ${lead.name}`}
+                            onClick={() => setConfirmDeleteLeadId(lead.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 hover:text-red-400 hover:bg-white/[0.05] cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -337,6 +570,7 @@ export function AdminPage() {
                     <th className="p-4 font-medium">Email</th>
                     <th className="p-4 font-medium">Notes</th>
                     <th className="p-4 font-medium">Status</th>
+                    <th className="p-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
@@ -361,12 +595,15 @@ export function AdminPage() {
                           aria-label={`Status for ${b.id}`}
                           value={b.status}
                           onChange={async (e) => {
+                            const nextStatus = e.target.value as StoredBooking['status'];
                             try {
-                              await updateBookingStatus(
-                                b.id,
-                                e.target.value as StoredBooking['status'],
-                              );
-                              toast.success('Booking status updated');
+                              await updateBookingStatus(b.id, nextStatus);
+                              if (nextStatus === 'Cancelled' && b.slotKey) {
+                                await releaseBookedSlot(b.slotKey).catch(() => {});
+                                toast.success('Booking cancelled & time slot reopened');
+                              } else {
+                                toast.success('Booking status updated');
+                              }
                             } catch {
                               toast.error('Could not update status');
                             }
@@ -378,6 +615,44 @@ export function AdminPage() {
                           <option value="Cancelled">Cancelled</option>
                         </select>
                       </td>
+                      <td className="p-4 text-right whitespace-nowrap">
+                        {confirmDeleteBookingId === b.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  await deleteBookingAndReleaseSlot(b.id, b.slotKey);
+                                  setConfirmDeleteBookingId(null);
+                                  toast.success('Booking deleted & time slot reopened');
+                                } catch {
+                                  toast.error('Could not delete booking');
+                                }
+                              }}
+                              className="h-7 px-2 text-xs bg-red-600 hover:bg-red-500 text-white"
+                            >
+                              Delete
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirmDeleteBookingId(null)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Delete booking ${b.id}`}
+                            onClick={() => setConfirmDeleteBookingId(b.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 hover:text-red-400 hover:bg-white/[0.05] cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -386,134 +661,949 @@ export function AdminPage() {
           )}
         </div>
       )}
-      {/* Vehicle Photos Manager */}
-      {tab === 'photos' && (
-        <div className="space-y-5">
-          <p className="text-sm text-zinc-400 max-w-3xl">
-            Paste a direct <span className="text-zinc-200">https://</span> image URL for any
-            vehicle to update its photo across Home, Inventory, Car Details, Compare, and Test
-            Drive instantly. If a link fails to load, the showroom safely falls back to that car’s
-            color-matched silhouette.
-          </p>
+      {/* Vehicle Photos & Firestore Stock Manager */}
+      {tab === 'photos' && (() => {
+        const openCreateForm = () => {
+          setFormError(null);
+          setVehicleForm(createEmptyVehicleForm(allCars));
+          setEditorMode('create');
+          requestAnimationFrame(() => {
+            editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        };
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {SEED_CARS.map((car) => {
-              const savedCustom = overrides[car.id] ?? '';
-              const draftValue = photoDrafts[car.id] ?? savedCustom;
-              const trimmedDraft = draftValue.trim();
-              const isValidDraft = trimmedDraft.length > 0 && isValidCarImageUrl(trimmedDraft);
-              const previewSrc = isValidDraft ? trimmedDraft : getPrimaryImage(car);
-              const sourceLabel = getImageSourceLabel(car);
-              const isBusy = savingCarId === car.id;
-              const hasDirtyUrl = trimmedDraft !== savedCustom;
+        const openEditForm = (car: Car) => {
+          const live = inventoryMap[car.id];
+          setFormError(null);
+          setVehicleForm({
+            id: car.id,
+            make: live?.make ?? car.make,
+            model: live?.model ?? car.model,
+            year: String(live?.year ?? car.year),
+            bodyType: live?.bodyType ?? car.bodyType,
+            price: String(live?.price ?? car.price),
+            mileage: String(live?.mileage ?? car.mileage),
+            fuel: live?.fuel ?? car.fuel,
+            transmission: live?.transmission ?? car.transmission,
+            color: live?.color ?? car.color,
+            status: live?.status ?? getEffectiveStatus(car),
+            imageUrl: overrides[car.id] ?? live?.imageUrl ?? (isSeedVehicle(car.id) ? '' : car.images[0] ?? ''),
+          });
+          setEditorMode('edit');
+          requestAnimationFrame(() => {
+            editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        };
 
-              return (
-                <article
-                  key={car.id}
-                  className="glass-panel rounded-xl overflow-hidden flex flex-col"
+        const handleSaveVehicle = async (e: React.FormEvent) => {
+          e.preventDefault();
+          setFormError(null);
+
+          const cleanId = vehicleForm.id.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          const cleanMake = vehicleForm.make.trim();
+          const cleanModel = vehicleForm.model.trim();
+          const cleanColor = vehicleForm.color.trim();
+          const cleanImage = vehicleForm.imageUrl.trim();
+          const yearNum = Number(vehicleForm.year);
+          const priceNum = Number(vehicleForm.price);
+          const mileageNum = Number(vehicleForm.mileage);
+
+          if (cleanId.length < 2 || cleanId.length > 32) {
+            setFormError('Car ID must be 2–32 characters (letters, numbers, hyphen).');
+            return;
+          }
+          if (editorMode === 'create' && allCars.some((c) => c.id.toUpperCase() === cleanId)) {
+            setFormError(`Car ID "${cleanId}" already exists. Use Edit on that card or pick another ID.`);
+            return;
+          }
+          if (!cleanMake || !cleanModel || !cleanColor) {
+            setFormError('Make, Model, and Color are required.');
+            return;
+          }
+          if (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > 2035) {
+            setFormError('Year must be a whole number between 1990 and 2035.');
+            return;
+          }
+          if (!Number.isFinite(priceNum) || priceNum < 0 || vehicleForm.price.trim() === '') {
+            setFormError('Price must be 0 or higher.');
+            return;
+          }
+          if (!Number.isFinite(mileageNum) || mileageNum < 0 || vehicleForm.mileage.trim() === '') {
+            setFormError('Mileage must be 0 or higher.');
+            return;
+          }
+          if (cleanImage && !isValidCarImageUrl(cleanImage)) {
+            setFormError('Image URL must start with https:// (or leave blank for a silhouette).');
+            return;
+          }
+
+          setSavingVehicle(true);
+          try {
+            const saved = await saveInventoryVehicle({
+              id: cleanId,
+              make: cleanMake,
+              model: cleanModel,
+              year: yearNum,
+              bodyType: vehicleForm.bodyType,
+              price: priceNum,
+              mileage: mileageNum,
+              fuel: vehicleForm.fuel,
+              transmission: vehicleForm.transmission,
+              color: cleanColor,
+              status: vehicleForm.status,
+              imageUrl: cleanImage,
+            });
+            upsertLocalInventoryItem(saved);
+
+            if (cleanImage) {
+              if (overrides[cleanId] !== cleanImage) {
+                try {
+                  const savedUrl = await saveCarImageOverride(cleanId, cleanImage);
+                  setLocalOverride(cleanId, savedUrl);
+                  setPhotoDrafts((prev) => ({ ...prev, [cleanId]: savedUrl }));
+                } catch {
+                  // inventory document already holds imageUrl
+                }
+              }
+            } else if (overrides[cleanId]) {
+              try {
+                await deleteCarImageOverride(cleanId);
+                removeLocalOverride(cleanId);
+                setPhotoDrafts((prev) => {
+                  const next = { ...prev };
+                  delete next[cleanId];
+                  return next;
+                });
+              } catch {
+                // non-blocking cleanup
+              }
+            }
+
+            mirrorInventoryToWebhook('upsert', saved);
+            toast.success(
+              editorMode === 'create'
+                ? `Added ${saved.id} (${saved.year} ${saved.make} ${saved.model})`
+                : `Updated ${saved.id} (${saved.year} ${saved.make} ${saved.model})`,
+            );
+            setEditorMode('closed');
+          } catch (err) {
+            setFormError(err instanceof Error ? err.message : 'Could not save vehicle to Firestore.');
+          } finally {
+            setSavingVehicle(false);
+          }
+        };
+
+        const handleDeleteVehicle = async (car: Car) => {
+          setDeletingCarId(car.id);
+          try {
+            await deleteInventoryVehicle(car.id);
+            removeLocalInventoryItem(car.id);
+            if (overrides[car.id]) {
+              try {
+                await deleteCarImageOverride(car.id);
+                removeLocalOverride(car.id);
+              } catch {
+                // non-blocking override cleanup
+              }
+            }
+            mirrorInventoryToWebhook('delete', {
+              id: car.id,
+              make: car.make,
+              model: car.model,
+              year: car.year,
+              bodyType: car.bodyType,
+              price: car.price,
+              mileage: car.mileage,
+              fuel: car.fuel,
+              transmission: car.transmission,
+              color: car.color,
+              status: getEffectiveStatus(car),
+              imageUrl: overrides[car.id] || inventoryMap[car.id]?.imageUrl || '',
+            });
+            setConfirmDeleteId(null);
+            toast.success(`Removed ${car.id} (${car.make} ${car.model})`);
+          } catch {
+            toast.error('Could not delete vehicle from Firestore');
+          } finally {
+            setDeletingCarId(null);
+          }
+        };
+
+        const syncedCount = Object.keys(inventoryMap).length;
+
+        return (
+          <div className="space-y-5">
+            <div className="glass-panel rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="font-display text-base font-semibold text-white">
+                  Live Firestore Inventory ({syncedCount} synced · {allCars.length} active)
+                </h2>
+                <p className="text-xs text-zinc-400 max-w-2xl">
+                  Add, edit, or delete vehicles directly here. Every change saves to the Firestore{' '}
+                  <span className="text-zinc-200">inventory</span> collection, updates the entire
+                  website instantly, and mirrors to your Google Sheet via n8n when configured.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <Button size="sm" onClick={openCreateForm} className="whitespace-nowrap">
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Vehicle
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={seedingInventory}
+                  onClick={async () => {
+                    setSeedingInventory(true);
+                    try {
+                      const seedPayload = allCars
+                        .filter((c) => isSeedVehicle(c.id))
+                        .map((c) => ({
+                          id: c.id,
+                          make: c.make,
+                          model: c.model,
+                          year: c.year,
+                          bodyType: c.bodyType,
+                          price: c.price,
+                          mileage: c.mileage,
+                          fuel: c.fuel,
+                          transmission: c.transmission,
+                          color: c.color,
+                          status: getEffectiveStatus(c),
+                          imageUrl: overrides[c.id] || inventoryMap[c.id]?.imageUrl || c.images[0] || '',
+                        }));
+                      const count = await seedInventoryToFirestore(seedPayload);
+                      await refreshInventory();
+                      toast.success(`Synced ${count} seed vehicles to Firestore inventory`);
+                    } catch {
+                      toast.error('Could not sync inventory to Firestore');
+                    } finally {
+                      setSeedingInventory(false);
+                    }
+                  }}
+                  className="whitespace-nowrap"
                 >
-                  <div className="aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
-                    <VehicleImage
-                      src={previewSrc}
-                      car={car}
-                      alt={`${car.year} ${car.make} ${car.model}`}
-                      className="w-full h-full"
+                  <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                  {seedingInventory ? 'Syncing…' : `Sync ${SEED_CARS.length} Cars to Firestore`}
+                </Button>
+              </div>
+            </div>
+
+            {editorMode !== 'closed' && (
+              <form
+                ref={editorRef}
+                onSubmit={handleSaveVehicle}
+                className="glass-panel rounded-xl p-5 sm:p-6 space-y-5 border border-[#E11D2E]/35"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-medium text-[#E11D2E]">
+                      {editorMode === 'create' ? 'New Showroom Listing' : 'Edit Vehicle'}
+                    </p>
+                    <h3 className="mt-0.5 font-display text-lg font-semibold text-white">
+                      {editorMode === 'create'
+                        ? 'Add Vehicle to Live Inventory'
+                        : `Update ${vehicleForm.id}`}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close vehicle form"
+                    onClick={() => {
+                      setEditorMode('closed');
+                      setFormError(null);
+                    }}
+                    className="h-9 w-9 rounded-lg border border-white/10 text-zinc-400 hover:text-white hover:border-white/25 flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {formError && (
+                  <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-id">Car ID</Label>
+                    <Input
+                      id="veh-id"
+                      value={vehicleForm.id}
+                      disabled={editorMode === 'edit'}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, id: e.target.value.toUpperCase() }))
+                      }
+                      placeholder="AV-021"
+                      className="tabular-nums"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-make">Make</Label>
+                    <Input
+                      id="veh-make"
+                      value={vehicleForm.make}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, make: e.target.value }))
+                      }
+                      placeholder="Porsche"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-model">Model</Label>
+                    <Input
+                      id="veh-model"
+                      value={vehicleForm.model}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, model: e.target.value }))
+                      }
+                      placeholder="Macan S"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-year">Year</Label>
+                    <Input
+                      id="veh-year"
+                      type="number"
+                      min={1990}
+                      max={2035}
+                      value={vehicleForm.year}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, year: e.target.value }))
+                      }
+                      className="tabular-nums"
+                      required
                     />
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col gap-3">
-                    <div>
-                      <p className="text-xs text-zinc-400 tabular-nums">
-                        {car.id} · {car.year} · {sourceLabel}
-                      </p>
-                      <h2 className="mt-0.5 font-display text-base font-semibold text-white">
-                        {car.make} {car.model}
-                      </h2>
-                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-white/30 shrink-0"
-                          style={{ backgroundColor: car.paintHex || '#71717A' }}
-                          aria-hidden="true"
-                        />
-                        <span>{car.color}</span>
-                      </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-body">Body Type</Label>
+                    <Select
+                      id="veh-body"
+                      value={vehicleForm.bodyType}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({
+                          ...prev,
+                          bodyType: e.target.value as BodyType,
+                        }))
+                      }
+                    >
+                      {BODY_TYPES.map((bt) => (
+                        <option key={bt} value={bt}>
+                          {bt}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-price">Price (USD)</Label>
+                    <Input
+                      id="veh-price"
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={vehicleForm.price}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, price: e.target.value }))
+                      }
+                      placeholder="48500"
+                      className="tabular-nums"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-mileage">Mileage (mi)</Label>
+                    <Input
+                      id="veh-mileage"
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={vehicleForm.mileage}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, mileage: e.target.value }))
+                      }
+                      placeholder="12400"
+                      className="tabular-nums"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-fuel">Fuel</Label>
+                    <Select
+                      id="veh-fuel"
+                      value={vehicleForm.fuel}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, fuel: e.target.value as FuelType }))
+                      }
+                    >
+                      {FUEL_TYPES.map((ft) => (
+                        <option key={ft} value={ft}>
+                          {ft}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-transmission">Transmission</Label>
+                    <Select
+                      id="veh-transmission"
+                      value={vehicleForm.transmission}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({
+                          ...prev,
+                          transmission: e.target.value as TransmissionType,
+                        }))
+                      }
+                    >
+                      {TRANSMISSION_TYPES.map((tt) => (
+                        <option key={tt} value={tt}>
+                          {tt}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-color">Color</Label>
+                    <Input
+                      id="veh-color"
+                      value={vehicleForm.color}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, color: e.target.value }))
+                      }
+                      placeholder="Midnight Black"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-status">Status</Label>
+                    <Select
+                      id="veh-status"
+                      value={vehicleForm.status}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({
+                          ...prev,
+                          status: e.target.value as VehicleStatus,
+                        }))
+                      }
+                    >
+                      {VEHICLE_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="veh-image">Image URL (optional)</Label>
+                    <Input
+                      id="veh-image"
+                      type="url"
+                      value={vehicleForm.imageUrl}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, imageUrl: e.target.value }))
+                      }
+                      placeholder="https://example.com/car.jpg"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/[0.08]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditorMode('closed');
+                      setFormError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={savingVehicle}>
+                    {savingVehicle
+                      ? 'Saving…'
+                      : editorMode === 'create'
+                        ? 'Save New Vehicle'
+                        : 'Save Changes'}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <p className="text-sm text-zinc-400 max-w-3xl">
+              Paste a direct <span className="text-zinc-200">https://</span> image URL for any
+              vehicle to update its photo across Home, Inventory, Car Details, Compare, and Test
+              Drive instantly. If a link fails to load, the showroom safely falls back to that car’s
+              color-matched silhouette.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {allCars.map((car) => {
+                const savedCustom = overrides[car.id] ?? '';
+                const draftValue = photoDrafts[car.id] ?? savedCustom;
+                const trimmedDraft = draftValue.trim();
+                const isValidDraft = trimmedDraft.length > 0 && isValidCarImageUrl(trimmedDraft);
+                const previewSrc = isValidDraft ? trimmedDraft : getPrimaryImage(car);
+                const sourceLabel = getImageSourceLabel(car);
+                const effectiveStatus = getEffectiveStatus(car);
+                const isBusy = savingCarId === car.id || deletingCarId === car.id;
+                const hasDirtyUrl = trimmedDraft !== savedCustom;
+                const syncedInFirestore = Boolean(inventoryMap[car.id]);
+                const isCustomVehicle = !isSeedVehicle(car.id);
+
+                return (
+                  <article
+                    key={car.id}
+                    className="glass-panel rounded-xl overflow-hidden flex flex-col"
+                  >
+                    <div className="aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
+                      <VehicleImage
+                        src={previewSrc}
+                        car={car}
+                        alt={`${car.year} ${car.make} ${car.model}`}
+                        className="w-full h-full"
+                      />
                     </div>
 
-                    <div className="mt-auto space-y-2.5">
-                      <Input
-                        type="url"
-                        aria-label={`Image URL for ${car.make} ${car.model}`}
-                        placeholder="https://example.com/photo.jpg"
-                        value={draftValue}
-                        onChange={(e) =>
-                          setPhotoDrafts((prev) => ({ ...prev, [car.id]: e.target.value }))
-                        }
-                        className="h-10 text-xs"
-                      />
-                      {trimmedDraft.length > 0 && !isValidDraft && (
-                        <p className="text-xs text-red-400">
-                          Enter a valid https:// URL without spaces.
-                        </p>
-                      )}
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={isBusy || !isValidDraft || !hasDirtyUrl}
-                          onClick={async () => {
+                    <div className="p-4 flex-1 flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs text-zinc-400 tabular-nums">
+                            {car.id} · {car.year} · {sourceLabel}
+                          </p>
+                          <h2 className="mt-0.5 font-display text-base font-semibold text-white truncate">
+                            {car.make} {car.model}
+                          </h2>
+                          <p className="mt-1 text-xs text-zinc-300 tabular-nums">
+                            ${car.price.toLocaleString('en-US')} ·{' '}
+                            {car.mileage.toLocaleString('en-US')} mi · {car.bodyType}
+                          </p>
+                          <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-white/30 shrink-0"
+                              style={{ backgroundColor: car.paintHex || '#71717A' }}
+                              aria-hidden="true"
+                            />
+                            <span>{car.color}</span>
+                          </p>
+                        </div>
+                        <select
+                          aria-label={`Stock status for ${car.id}`}
+                          disabled={!syncedInFirestore || isBusy}
+                          value={effectiveStatus}
+                          title={
+                            syncedInFirestore
+                              ? 'Update live stock status in Firestore'
+                              : `Click Sync ${SEED_CARS.length} Cars to Firestore first`
+                          }
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value as VehicleStatus;
                             setSavingCarId(car.id);
                             try {
-                              const saved = await saveCarImageOverride(car.id, trimmedDraft);
-                              setLocalOverride(car.id, saved);
-                              setPhotoDrafts((prev) => ({ ...prev, [car.id]: saved }));
-                              toast.success(`${car.make} ${car.model} photo updated`);
-                            } catch (err) {
-                              toast.error(
-                                err instanceof Error ? err.message : 'Could not save photo URL',
-                              );
+                              await updateInventoryVehicleStatus(car.id, nextStatus);
+                              setLocalInventoryStatus(car.id, nextStatus);
+                              const live = inventoryMap[car.id];
+                              mirrorInventoryToWebhook('upsert', {
+                                id: car.id,
+                                make: live?.make ?? car.make,
+                                model: live?.model ?? car.model,
+                                year: live?.year ?? car.year,
+                                bodyType: live?.bodyType ?? car.bodyType,
+                                price: live?.price ?? car.price,
+                                mileage: live?.mileage ?? car.mileage,
+                                fuel: live?.fuel ?? car.fuel,
+                                transmission: live?.transmission ?? car.transmission,
+                                color: live?.color ?? car.color,
+                                status: nextStatus,
+                                imageUrl: overrides[car.id] || live?.imageUrl || car.images[0] || '',
+                              });
+                              toast.success(`${car.id} status set to ${nextStatus}`);
+                            } catch {
+                              toast.error('Could not update stock status');
                             } finally {
                               setSavingCarId(null);
                             }
                           }}
-                          className="flex-1 h-9 text-xs"
+                          className="h-8 rounded-md bg-[#0E0E14] border border-white/15 px-2 text-xs text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                         >
-                          {isBusy ? 'Saving…' : 'Save Photo'}
-                        </Button>
-                        {savedCustom && (
+                          <option value="Available">Available</option>
+                          <option value="Reserved">Reserved</option>
+                          <option value="Sold">Sold</option>
+                        </select>
+                      </div>
+
+                      <div className="mt-auto space-y-2.5">
+                        <Input
+                          type="url"
+                          aria-label={`Image URL for ${car.make} ${car.model}`}
+                          placeholder="https://example.com/photo.jpg"
+                          value={draftValue}
+                          onChange={(e) =>
+                            setPhotoDrafts((prev) => ({ ...prev, [car.id]: e.target.value }))
+                          }
+                          className="h-10 text-xs"
+                        />
+                        {trimmedDraft.length > 0 && !isValidDraft && (
+                          <p className="text-xs text-red-400">
+                            Enter a valid https:// URL without spaces.
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
                           <Button
-                            variant="outline"
                             size="sm"
-                            disabled={isBusy}
-                            aria-label={`Reset photo for ${car.make} ${car.model}`}
+                            disabled={isBusy || !isValidDraft || !hasDirtyUrl}
                             onClick={async () => {
                               setSavingCarId(car.id);
                               try {
-                                await deleteCarImageOverride(car.id);
-                                removeLocalOverride(car.id);
-                                setPhotoDrafts((prev) => {
-                                  const next = { ...prev };
-                                  delete next[car.id];
-                                  return next;
-                                });
-                                toast.success(`${car.make} ${car.model} reset to default`);
-                              } catch {
-                                toast.error('Could not reset photo');
+                                const saved = await saveCarImageOverride(car.id, trimmedDraft);
+                                setLocalOverride(car.id, saved);
+                                setPhotoDrafts((prev) => ({ ...prev, [car.id]: saved }));
+                                const live = inventoryMap[car.id];
+                                if (live) {
+                                  const updated = await saveInventoryVehicle({
+                                    id: live.id,
+                                    make: live.make,
+                                    model: live.model,
+                                    year: live.year,
+                                    bodyType: live.bodyType,
+                                    price: live.price,
+                                    mileage: live.mileage,
+                                    fuel: live.fuel,
+                                    transmission: live.transmission,
+                                    color: live.color,
+                                    status: live.status,
+                                    imageUrl: saved,
+                                  });
+                                  upsertLocalInventoryItem(updated);
+                                  mirrorInventoryToWebhook('upsert', updated);
+                                }
+                                toast.success(`${car.make} ${car.model} photo updated`);
+                              } catch (err) {
+                                toast.error(
+                                  err instanceof Error ? err.message : 'Could not save photo URL',
+                                );
                               } finally {
                                 setSavingCarId(null);
                               }
                             }}
-                            className="h-9 px-3 text-xs"
+                            className="flex-1 h-9 text-xs"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                            Reset
+                            {savingCarId === car.id ? 'Saving…' : 'Save Photo'}
                           </Button>
-                        )}
+                          {savedCustom && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              aria-label={`Reset photo for ${car.make} ${car.model}`}
+                              onClick={async () => {
+                                setSavingCarId(car.id);
+                                try {
+                                  await deleteCarImageOverride(car.id);
+                                  removeLocalOverride(car.id);
+                                  setPhotoDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[car.id];
+                                    return next;
+                                  });
+                                  const live = inventoryMap[car.id];
+                                  if (live) {
+                                    const fallbackImg = isSeedVehicle(car.id)
+                                      ? SEED_CARS.find((s) => s.id === car.id)?.images[0] ?? ''
+                                      : '';
+                                    const updated = await saveInventoryVehicle({
+                                      id: live.id,
+                                      make: live.make,
+                                      model: live.model,
+                                      year: live.year,
+                                      bodyType: live.bodyType,
+                                      price: live.price,
+                                      mileage: live.mileage,
+                                      fuel: live.fuel,
+                                      transmission: live.transmission,
+                                      color: live.color,
+                                      status: live.status,
+                                      imageUrl: fallbackImg,
+                                    });
+                                    upsertLocalInventoryItem(updated);
+                                    mirrorInventoryToWebhook('upsert', updated);
+                                  }
+                                  toast.success(`${car.make} ${car.model} reset to default`);
+                                } catch {
+                                  toast.error('Could not reset photo');
+                                } finally {
+                                  setSavingCarId(null);
+                                }
+                              }}
+                              className="h-9 px-3 text-xs"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              Reset
+                            </Button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => openEditForm(car)}
+                            className="flex-1 h-8 text-xs"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Edit Details
+                          </Button>
+                          {isCustomVehicle && confirmDeleteId !== car.id && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={isBusy}
+                              aria-label={`Delete ${car.id}`}
+                              onClick={() => setConfirmDeleteId(car.id)}
+                              className="h-8 px-2.5 text-xs text-zinc-400 hover:text-red-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          )}
+                          {isCustomVehicle && confirmDeleteId === car.id && (
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                disabled={deletingCarId === car.id}
+                                onClick={() => handleDeleteVehicle(car)}
+                                className="h-8 px-2.5 text-xs bg-red-600 hover:bg-red-500 text-white"
+                              >
+                                {deletingCarId === car.id ? 'Removing…' : 'Confirm'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="h-8 px-2 text-xs"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
+                  </article>
+                );
+              })}
+            </div>
           </div>
+        );
+      })()}
+
+      {/* Showroom Info & Knowledge Base Editor */}
+      {tab === 'showroom' && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingInfo(true);
+            try {
+              const saved = await saveShowroomInfo(infoForm);
+              setLocalShowroomInfo(saved);
+              void fetch('/api/showroom-info-sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(saved),
+              }).catch(() => {
+                // Non-blocking mirror to Google Sheets via n8n
+              });
+              toast.success('Showroom info saved to Firestore');
+            } catch {
+              toast.error('Could not save showroom info');
+            } finally {
+              setSavingInfo(false);
+            }
+          }}
+          className="glass-panel rounded-2xl p-6 space-y-6 max-w-4xl"
+        >
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-semibold text-white">
+              Showroom Knowledge Base (`showroom_info/main`)
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Changes here update the Footer, Contact page, MCP Services page, Showroom Chatbot,
+              and n8n <code className="text-zinc-200">get_showroom_info</code> tool immediately.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="si-name">Showroom Name</Label>
+              <Input
+                id="si-name"
+                value={infoForm.name}
+                onChange={(e) => setInfoForm((p) => ({ ...p, name: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-email">Email</Label>
+              <Input
+                id="si-email"
+                type="email"
+                value={infoForm.email}
+                onChange={(e) => setInfoForm((p) => ({ ...p, email: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-phone">Phone</Label>
+              <Input
+                id="si-phone"
+                value={infoForm.phone}
+                onChange={(e) => setInfoForm((p) => ({ ...p, phone: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-whatsapp">WhatsApp</Label>
+              <Input
+                id="si-whatsapp"
+                value={infoForm.whatsapp}
+                onChange={(e) => setInfoForm((p) => ({ ...p, whatsapp: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="si-address">Address</Label>
+              <Input
+                id="si-address"
+                value={infoForm.address}
+                onChange={(e) => setInfoForm((p) => ({ ...p, address: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-hours-wk">Weekday / Saturday Hours</Label>
+              <Input
+                id="si-hours-wk"
+                value={infoForm.hoursWeekday}
+                onChange={(e) => setInfoForm((p) => ({ ...p, hoursWeekday: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="si-hours-sun">Sunday Hours</Label>
+              <Input
+                id="si-hours-sun"
+                value={infoForm.hoursSunday}
+                onChange={(e) => setInfoForm((p) => ({ ...p, hoursSunday: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="si-financing">Financing Summary</Label>
+              <Textarea
+                id="si-financing"
+                rows={2}
+                value={infoForm.financingSummary}
+                onChange={(e) => setInfoForm((p) => ({ ...p, financingSummary: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="si-return">Return Guarantee Policy</Label>
+              <Textarea
+                id="si-return"
+                rows={2}
+                value={infoForm.returnPolicy}
+                onChange={(e) => setInfoForm((p) => ({ ...p, returnPolicy: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="si-inspection">Inspection Summary</Label>
+              <Textarea
+                id="si-inspection"
+                rows={2}
+                value={infoForm.inspectionSummary}
+                onChange={(e) => setInfoForm((p) => ({ ...p, inspectionSummary: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="si-delivery">Delivery & Trade-In Policy</Label>
+              <Textarea
+                id="si-delivery"
+                rows={2}
+                value={infoForm.deliveryPolicy}
+                onChange={(e) => setInfoForm((p) => ({ ...p, deliveryPolicy: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-white/[0.08]">
+            <Button type="submit" disabled={savingInfo}>
+              {savingInfo ? 'Saving…' : 'Save Showroom Info'}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {tab === 'showroom' && (
+        <div className="glass-panel rounded-2xl p-6 max-w-4xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-base font-semibold text-white flex items-center gap-2">
+                <Webhook className="h-4 w-4 text-[#E11D2E]" aria-hidden="true" />
+                n8n Workflow Connection Test
+              </h2>
+              <p className="text-xs text-zinc-400 max-w-xl">
+                Sends a safe <code className="text-zinc-200">webhook_ping</code> test event to your
+                configured <code className="text-zinc-200">N8N_WEBHOOK_URL</code> secret without
+                adding fake rows to Google Sheets.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={testingWebhook}
+              onClick={async () => {
+                setTestingWebhook(true);
+                setWebhookStatus(null);
+                try {
+                  const res = await fetch('/api/integrations/test-webhook', { method: 'POST' });
+                  const data = (await res.json()) as {
+                    configured: boolean;
+                    delivered: boolean;
+                    message: string;
+                  };
+                  setWebhookStatus(data);
+                  if (data.delivered) toast.success('n8n webhook ping delivered');
+                } catch {
+                  setWebhookStatus({
+                    configured: false,
+                    delivered: false,
+                    message: 'Could not reach server endpoint.',
+                  });
+                } finally {
+                  setTestingWebhook(false);
+                }
+              }}
+              className="whitespace-nowrap shrink-0"
+            >
+              {testingWebhook ? 'Testing…' : 'Test n8n Webhook'}
+            </Button>
+          </div>
+          {webhookStatus && (
+            <p
+              className={`text-xs rounded-lg px-3 py-2 border ${
+                webhookStatus.delivered
+                  ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
+                  : 'text-amber-300 bg-amber-500/10 border-amber-500/25'
+              }`}
+            >
+              {webhookStatus.message}
+            </p>
+          )}
         </div>
       )}
     </div>

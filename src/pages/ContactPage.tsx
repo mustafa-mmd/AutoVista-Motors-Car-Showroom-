@@ -5,11 +5,11 @@ import { z } from 'zod';
 import { CheckCircle2, Clock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Accordion, Button, Input, Label, Select, Textarea } from '../components/ui/primitives.tsx';
-import { SEED_CARS } from '../data/cars.ts';
 import { HOME_FAQS } from '../data/showroom.ts';
 import { saveLeadToFirestore } from '../lib/firebase.ts';
 import { usePageMeta } from '../lib/router.tsx';
 import { formatCurrency, getWhatsAppHref } from '../lib/utils.ts';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Please enter your full name'),
@@ -37,6 +37,7 @@ export function ContactPage() {
     'Visit our West Hollywood luxury car showroom, check opening hours, or message our concierge team.',
   );
 
+  const { allCars, showroomInfo } = useVehicleMedia();
   const [submitting, setSubmitting] = useState(false);
   const [sentId, setSentId] = useState<string | null>(null);
   const [emailPreview, setEmailPreview] = useState<{
@@ -142,17 +143,15 @@ export function ContactPage() {
                 <MapPin className="h-5 w-5 text-[#E11D2E] shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-medium text-white">Address</p>
-                  <p className="text-zinc-400 mt-0.5">
-                    8420 Sunset Boulevard, West Hollywood, CA 90069
-                  </p>
+                  <p className="text-zinc-400 mt-0.5">{showroomInfo.address}</p>
                 </div>
               </li>
               <li className="flex items-start gap-3.5">
                 <Clock className="h-5 w-5 text-[#E11D2E] shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-medium text-white">Opening Hours</p>
-                  <p className="text-zinc-400 mt-0.5">Monday – Saturday: 9:00 AM – 8:00 PM</p>
-                  <p className="text-zinc-400">Sunday: 11:00 AM – 6:00 PM</p>
+                  <p className="text-zinc-400 mt-0.5">{showroomInfo.hoursWeekday}</p>
+                  <p className="text-zinc-400">{showroomInfo.hoursSunday}</p>
                 </div>
               </li>
               <li className="flex items-start gap-3.5">
@@ -160,10 +159,10 @@ export function ContactPage() {
                 <div>
                   <p className="font-medium text-white">Phone</p>
                   <a
-                    href="tel:+13105550194"
+                    href={`tel:${showroomInfo.phone.replace(/[^\d+]/g, '')}`}
                     className="text-zinc-400 hover:text-white transition-colors tabular-nums"
                   >
-                    +1 (310) 555-0194
+                    {showroomInfo.phone}
                   </a>
                 </div>
               </li>
@@ -172,10 +171,10 @@ export function ContactPage() {
                 <div>
                   <p className="font-medium text-white">Email</p>
                   <a
-                    href="mailto:concierge@autovistamotors.com"
+                    href={`mailto:${showroomInfo.email}`}
                     className="text-zinc-400 hover:text-white transition-colors"
                   >
-                    concierge@autovistamotors.com
+                    {showroomInfo.email}
                   </a>
                 </div>
               </li>
@@ -280,7 +279,7 @@ export function ContactPage() {
                   <Label htmlFor="ct-car">Interested Car</Label>
                   <Select id="ct-car" {...register('interestedCar')}>
                     <option value="General Showroom Inquiry">General Showroom Inquiry</option>
-                    {SEED_CARS.map((car) => (
+                    {allCars.map((car) => (
                       <option
                         key={car.id}
                         value={`${car.id} – ${car.year} ${car.make} ${car.model}`}

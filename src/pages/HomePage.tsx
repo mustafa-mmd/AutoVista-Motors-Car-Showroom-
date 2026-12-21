@@ -19,7 +19,6 @@ import { CarCard } from '../components/CarCard.tsx';
 import { EmiCalculator } from '../components/EmiCalculator.tsx';
 import { Accordion, Button, Input, Select } from '../components/ui/primitives.tsx';
 import { VehicleImage } from '../components/VehicleImage.tsx';
-import { SEED_CARS } from '../data/cars.ts';
 import {
   BODY_TYPE_CARDS,
   HOME_FAQS,
@@ -27,10 +26,9 @@ import {
   TESTIMONIALS,
 } from '../data/showroom.ts';
 import { Link, usePageMeta, useRouter } from '../lib/router.tsx';
+import { useVehicleMedia } from '../lib/vehicle-media.tsx';
 
 const HERO_IMAGE = '/src/assets/images/hero_showroom_coupe_1797665569145.jpg';
-const MAKES = Array.from(new Set(SEED_CARS.map((c) => c.make))).sort();
-const FEATURED_CARS = SEED_CARS.filter((c) => c.featured).slice(0, 6);
 
 const WHY_ITEMS = [
   {
@@ -103,6 +101,8 @@ export function HomePage() {
     'Browse certified luxury SUVs, sedans, hatchbacks, coupes, and electric vehicles. Check live test drive availability, compare specs, and calculate monthly payments.',
   );
 
+  const { allCars } = useVehicleMedia();
+  const MAKES = Array.from(new Set(allCars.map((c) => c.make))).sort();
   const { navigate } = useRouter();
   const heroRef = useRef<HTMLElement>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -290,7 +290,7 @@ export function HomePage() {
               href="/cars"
               className="text-sm font-medium text-zinc-300 hover:text-white transition-colors mr-2 whitespace-nowrap"
             >
-              View all {SEED_CARS.length}
+              View all {allCars.length}
             </Link>
             <button
               type="button"
@@ -315,7 +315,12 @@ export function HomePage() {
           ref={carouselRef}
           className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-4 -mx-4 px-4 sm:mx-0 sm:px-0"
         >
-          {FEATURED_CARS.map((car) => (
+          {(allCars.filter((c) => c.featured).length > 0
+            ? allCars.filter((c) => c.featured)
+            : allCars
+          )
+            .slice(0, 6)
+            .map((car) => (
             <div
               key={car.id}
               className="snap-start shrink-0 w-[85vw] sm:w-[340px] lg:w-[380px]"

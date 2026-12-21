@@ -8,6 +8,7 @@ import {
 import {
   deleteDoc,
   doc,
+  getDoc,
   getDocFromServer,
   getFirestore,
   serverTimestamp,
@@ -269,6 +270,43 @@ export async function updateBookingStatus(
   }
 }
 
+export async function deleteLead(id: string): Promise<void> {
+  const path = `leads/${id}`;
+  try {
+    await deleteDoc(doc(db, 'leads', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function releaseBookedSlot(slotKey: string): Promise<void> {
+  const cleanKey = slotKey.trim();
+  if (!cleanKey) return;
+  const path = `booked_slots/${cleanKey}`;
+  try {
+    await deleteDoc(doc(db, 'booked_slots', cleanKey));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteBookingAndReleaseSlot(
+  id: string,
+  slotKey: string,
+): Promise<void> {
+  const path = `bookings/${id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'bookings', id));
+    if (slotKey.trim()) {
+      batch.delete(doc(db, 'booked_slots', slotKey.trim()));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export function isValidCarImageUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (trimmed.length < 8 || trimmed.length > 500) return false;
@@ -319,5 +357,225 @@ export async function deleteCarImageOverride(carId: string): Promise<void> {
     await deleteDoc(doc(db, 'car_images', cleanId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface StoredInventoryItem {
+  id: string;
+  make: string;
+  model: string;
+  year: number;
+  bodyType: 'SUV' | 'Sedan' | 'Hatchback' | 'Coupe' | 'Electric' | 'Pickup';
+  price: number;
+  mileage: number;
+  fuel: 'Petrol' | 'Diesel' | 'Gasoline' | 'Hybrid' | 'Electric';
+  transmission: 'Automatic' | 'Manual';
+  color: string;
+  status: 'Available' | 'Reserved' | 'Sold';
+  imageUrl: string;
+  updatedAt?: Timestamp | null;
+}
+
+export async function fetchInventoryFromFirestore(): Promise<Record<string, StoredInventoryItem>> {
+  const path = 'inventory';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    const map: Record<string, StoredInventoryItem> = {};
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as StoredInventoryItem;
+      if (data.id) map[data.id] = data;
+    });
+    return map;
+  } catch (error) {
+    console.warn(
+      'Could not load Firestore inventory:',
+      error instanceof Error ? error.message : String(error),
+    );
+    return {};
+  }
+}
+
+export async function seedInventoryToFirestore(
+  cars: Array<Omit<StoredInventoryItem, 'updatedAt'>>,
+): Promise<number> {
+  const batch = writeBatch(db);
+  for (const car of cars) {
+    const cleanId = car.id.trim().slice(0, 32);
+    batch.set(doc(db, 'inventory', cleanId), {
+      id: cleanId,
+      make: car.make.trim().slice(0, 80),
+      model: car.model.trim().slice(0, 120),
+      year: Math.round(car.year),
+      bodyType: car.bodyType,
+      price: Number(car.price),
+      mileage: Number(car.mileage),
+      fuel: car.fuel,
+      transmission: car.transmission,
+      color: car.color.trim().slice(0, 80),
+      status: car.status,
+      imageUrl: (car.imageUrl ?? '').trim().slice(0, 500),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  try {
+    await batch.commit();
+    return cars.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'inventory');
+  }
+}
+
+export async function updateInventoryVehicleStatus(
+  carId: string,
+  status: StoredInventoryItem['status'],
+): Promise<void> {
+  const cleanId = carId.trim().slice(0, 32);
+  const path = `inventory/${cleanId}`;
+  try {
+    await updateDoc(doc(db, 'inventory', cleanId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveInventoryVehicle(
+  item: Omit<StoredInventoryItem, 'updatedAt'>,
+): Promise<StoredInventoryItem> {
+  const cleanId = item.id.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+  if (cleanId.length < 2) {
+    throw new Error('Car ID must be at least 2 characters (letters, numbers, hyphen).');
+  }
+  const cleanImage = (item.imageUrl ?? '').trim().slice(0, 500);
+  if (cleanImage && !isValidCarImageUrl(cleanImage)) {
+    throw new Error('Image URL must start with https:// (or leave blank for a silhouette).');
+  }
+  const payload: Omit<StoredInventoryItem, 'updatedAt'> = {
+    id: cleanId,
+    make: item.make.trim().slice(0, 80),
+    model: item.model.trim().slice(0, 120),
+    year: Math.round(Number(item.year)),
+    bodyType: item.bodyType,
+    price: Number(item.price),
+    mileage: Number(item.mileage),
+    fuel: item.fuel,
+    transmission: item.transmission,
+    color: item.color.trim().slice(0, 80),
+    status: item.status,
+    imageUrl: cleanImage,
+  };
+  const path = `inventory/${cleanId}`;
+  try {
+    await setDoc(doc(db, 'inventory', cleanId), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteInventoryVehicle(carId: string): Promise<void> {
+  const cleanId = carId.trim().slice(0, 32);
+  const path = `inventory/${cleanId}`;
+  try {
+    await deleteDoc(doc(db, 'inventory', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface StoredShowroomInfo {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  hoursWeekday: string;
+  hoursSunday: string;
+  financingSummary: string;
+  returnPolicy: string;
+  inspectionSummary: string;
+  deliveryPolicy: string;
+  updatedAt?: Timestamp | null;
+}
+
+export const DEFAULT_SHOWROOM_INFO: Omit<StoredShowroomInfo, 'updatedAt'> = {
+  id: 'main',
+  name: 'AutoVista Motors',
+  address: '8420 Sunset Blvd, West Hollywood, CA 90069',
+  phone: '+1 (310) 555-0194',
+  whatsapp: '+13105550194',
+  email: 'concierge@autovistamotors.com',
+  hoursWeekday: 'Mon–Sat: 9:00 AM – 8:00 PM',
+  hoursSunday: 'Sunday: 11:00 AM – 6:00 PM',
+  financingSummary:
+    'Prime and near-prime lenders covering 620+ credit scores. Competitive APR starting near 5.49% across 36–60 month terms with zero prepayment penalties and 2-hour soft-pull pre-qualification.',
+  returnPolicy:
+    '7 calendar days or 400 miles from delivery for a full refund or seamless exchange with zero restocking penalty.',
+  inspectionSummary:
+    'Every vehicle passes a 210-point certified inspection covering mechanical diagnostics, brake and tire depth, EV/hybrid battery health, paint-meter verification, and a master technician road test.',
+  deliveryPolicy:
+    'Complimentary enclosed delivery within 150 miles of West Hollywood, with insured nationwide transport available.',
+};
+
+export async function fetchShowroomInfo(): Promise<Omit<StoredShowroomInfo, 'updatedAt'>> {
+  try {
+    const snap = await getDoc(doc(db, 'showroom_info', 'main'));
+    if (!snap.exists()) return DEFAULT_SHOWROOM_INFO;
+    const data = snap.data() as Partial<StoredShowroomInfo>;
+    return {
+      id: 'main',
+      name: data.name || DEFAULT_SHOWROOM_INFO.name,
+      address: data.address || DEFAULT_SHOWROOM_INFO.address,
+      phone: data.phone || DEFAULT_SHOWROOM_INFO.phone,
+      whatsapp: data.whatsapp ?? DEFAULT_SHOWROOM_INFO.whatsapp,
+      email: data.email || DEFAULT_SHOWROOM_INFO.email,
+      hoursWeekday: data.hoursWeekday || DEFAULT_SHOWROOM_INFO.hoursWeekday,
+      hoursSunday: data.hoursSunday || DEFAULT_SHOWROOM_INFO.hoursSunday,
+      financingSummary: data.financingSummary ?? DEFAULT_SHOWROOM_INFO.financingSummary,
+      returnPolicy: data.returnPolicy ?? DEFAULT_SHOWROOM_INFO.returnPolicy,
+      inspectionSummary: data.inspectionSummary ?? DEFAULT_SHOWROOM_INFO.inspectionSummary,
+      deliveryPolicy: data.deliveryPolicy ?? DEFAULT_SHOWROOM_INFO.deliveryPolicy,
+    };
+  } catch (error) {
+    console.warn(
+      'Could not load showroom_info from Firestore:',
+      error instanceof Error ? error.message : String(error),
+    );
+    return DEFAULT_SHOWROOM_INFO;
+  }
+}
+
+export async function saveShowroomInfo(
+  info: Omit<StoredShowroomInfo, 'updatedAt'>,
+): Promise<Omit<StoredShowroomInfo, 'updatedAt'>> {
+  const payload: Omit<StoredShowroomInfo, 'updatedAt'> = {
+    id: 'main',
+    name: info.name.trim().slice(0, 120),
+    address: info.address.trim().slice(0, 240),
+    phone: info.phone.trim().slice(0, 40),
+    whatsapp: info.whatsapp.trim().slice(0, 30),
+    email: info.email.trim().slice(0, 160),
+    hoursWeekday: info.hoursWeekday.trim().slice(0, 120),
+    hoursSunday: info.hoursSunday.trim().slice(0, 120),
+    financingSummary: info.financingSummary.trim().slice(0, 600),
+    returnPolicy: info.returnPolicy.trim().slice(0, 600),
+    inspectionSummary: info.inspectionSummary.trim().slice(0, 600),
+    deliveryPolicy: info.deliveryPolicy.trim().slice(0, 600),
+  };
+  const path = 'showroom_info/main';
+  try {
+    await setDoc(doc(db, 'showroom_info', 'main'), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

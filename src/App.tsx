@@ -8,11 +8,13 @@ import { RouterProvider, useRouter } from './lib/router.tsx';
 import { VehicleMediaProvider } from './lib/vehicle-media.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { CarDetailPage } from './pages/CarDetailPage.tsx';
+import { ChatPage } from './pages/ChatPage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
 import { ContactPage } from './pages/ContactPage.tsx';
 import { FinancePage } from './pages/FinancePage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { InventoryPage } from './pages/InventoryPage.tsx';
+import { ServicesPage } from './pages/ServicesPage.tsx';
 import { TestDrivePage } from './pages/TestDrivePage.tsx';
 
 function SmoothScrollManager() {
@@ -61,6 +63,8 @@ function RouteView() {
   if (normalized === '/compare') return <ComparePage />;
   if (normalized === '/test-drive') return <TestDrivePage />;
   if (normalized === '/finance') return <FinancePage />;
+  if (normalized === '/services') return <ServicesPage />;
+  if (normalized === '/chat') return <ChatPage />;
   if (normalized === '/contact') return <ContactPage />;
   if (normalized === '/admin') return <AdminPage />;
   return <HomePage />;

@@ -309,11 +309,17 @@ async function createServer() {
 
     testDriveBookings.unshift(booking);
 
+    const slotKey = `${booking.carId.replace(/[^a-zA-Z0-9_-]/g, '')}_${booking.date}_${booking.timeSlot.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}`;
+
     void forwardToN8n(
       'test_drive_booked',
       {
         Timestamp: nowIso,
         Event: 'test_drive_booked',
+        docId: booking.id,
+        slotKey,
+        firestorePath: `bookings/${booking.id}`,
+        CarID: booking.carId,
         CarId: booking.carId,
         CarLabel: booking.carLabel,
         Date: booking.date,
@@ -321,6 +327,8 @@ async function createServer() {
         Name: booking.name,
         Phone: booking.phone,
         Email: booking.email,
+        InterestedCar: booking.carLabel,
+        Budget: '',
         Notes: booking.notes ?? '',
         carId: booking.carId,
         date: booking.date,
@@ -333,7 +341,7 @@ async function createServer() {
         calendarEvent,
         confirmationEmail,
       },
-      { booking, calendarEvent, confirmationEmail },
+      { booking, slotKey, calendarEvent, confirmationEmail },
       (delivered) => {
         booking.webhookForwarded = delivered;
       },
@@ -392,6 +400,9 @@ async function createServer() {
       {
         Timestamp: nowIso,
         Event: 'lead_created',
+        docId: lead.id,
+        slotKey: '',
+        firestorePath: `leads/${lead.id}`,
         Date: lead.date,
         Name: lead.name,
         Phone: lead.phone ?? '',
@@ -399,6 +410,7 @@ async function createServer() {
         InterestedCar: lead.interestedCar ?? '',
         Budget: lead.budget ?? '',
         Notes: lead.notes,
+        CarID: lead.interestedCar ?? '',
         CarId: lead.interestedCar ?? '',
         Slot: '',
         date: lead.date,
@@ -423,6 +435,145 @@ async function createServer() {
       success: true,
       lead,
       confirmationEmail,
+    });
+  });
+
+  // 4b. Mirror live Firestore inventory changes (add/edit/delete) to n8n -> Google Sheet Inventory tab
+  const inventorySyncSchema = z.object({
+    action: z.enum(['upsert', 'delete']),
+    car: z.object({
+      id: z.string().trim().min(2).max(32),
+      make: z.string().trim().max(80).optional().default(''),
+      model: z.string().trim().max(120).optional().default(''),
+      year: z.number().int().min(1990).max(2035).optional(),
+      bodyType: z.string().trim().max(40).optional().default(''),
+      price: z.number().min(0).optional(),
+      mileage: z.number().min(0).optional(),
+      fuel: z.string().trim().max(40).optional().default(''),
+      transmission: z.string().trim().max(40).optional().default(''),
+      color: z.string().trim().max(80).optional().default(''),
+      status: z.enum(['Available', 'Reserved', 'Sold']).optional().default('Available'),
+      imageUrl: z.string().trim().max(500).optional().default(''),
+    }),
+  });
+
+  app.post('/api/inventory-sync', (req, res) => {
+    const parsed = inventorySyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid inventory payload' });
+    }
+    const { action, car } = parsed.data;
+    const eventType = action === 'delete' ? 'inventory_deleted' : 'inventory_updated';
+    const nowIso = new Date().toISOString();
+
+    void forwardToN8n(
+      eventType,
+      {
+        Timestamp: nowIso,
+        Event: eventType,
+        docId: car.id,
+        firestorePath: `inventory/${car.id}`,
+        CarID: car.id,
+        CarId: car.id,
+        Make: car.make,
+        Model: car.model,
+        Year: car.year ?? '',
+        BodyType: car.bodyType,
+        Price: car.price ?? '',
+        Mileage: car.mileage ?? '',
+        Fuel: car.fuel,
+        Transmission: car.transmission,
+        Color: car.color,
+        Status: car.status,
+        ImageURL: car.imageUrl,
+      },
+      { action, car },
+    );
+
+    return res.json({ success: true, event: eventType });
+  });
+
+  // 4c. Mirror live Firestore showroom_info updates to n8n -> Google Sheet ShowroomInfo tab
+  const showroomInfoSyncSchema = z.object({
+    id: z.string().trim().min(2).max(32).default('main'),
+    name: z.string().trim().min(1).max(120),
+    address: z.string().trim().min(1).max(240),
+    phone: z.string().trim().min(1).max(40),
+    whatsapp: z.string().trim().max(30).default(''),
+    email: z.string().trim().email().max(160),
+    hoursWeekday: z.string().trim().min(1).max(120),
+    hoursSunday: z.string().trim().min(1).max(120),
+    financingSummary: z.string().trim().max(600).default(''),
+    returnPolicy: z.string().trim().max(600).default(''),
+    inspectionSummary: z.string().trim().max(600).default(''),
+    deliveryPolicy: z.string().trim().max(600).default(''),
+  });
+
+  app.post('/api/showroom-info-sync', (req, res) => {
+    const parsed = showroomInfoSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid showroom info payload' });
+    }
+    const info = parsed.data;
+    const nowIso = new Date().toISOString();
+
+    void forwardToN8n(
+      'showroom_info_updated',
+      {
+        Timestamp: nowIso,
+        Event: 'showroom_info_updated',
+        docId: info.id,
+        firestorePath: `showroom_info/${info.id}`,
+        Name: info.name,
+        Address: info.address,
+        Phone: info.phone,
+        WhatsApp: info.whatsapp,
+        Email: info.email,
+        HoursWeekday: info.hoursWeekday,
+        HoursSunday: info.hoursSunday,
+        FinancingSummary: info.financingSummary,
+        ReturnPolicy: info.returnPolicy,
+        InspectionSummary: info.inspectionSummary,
+        DeliveryPolicy: info.deliveryPolicy,
+      },
+      { showroomInfo: info },
+    );
+
+    return res.json({ success: true, event: 'showroom_info_updated' });
+  });
+
+  // 4d. Safe integration check endpoints (booleans only, never exposes secrets or URLs)
+  app.get('/api/integrations/status', (_req, res) => {
+    return res.json({
+      n8nWebhookConfigured: Boolean(getValidWebhookUrl()),
+      tavilyConfigured: Boolean(process.env.TAVILY_API_KEY?.trim()),
+    });
+  });
+
+  app.post('/api/integrations/test-webhook', async (_req, res) => {
+    const configured = Boolean(getValidWebhookUrl());
+    if (!configured) {
+      return res.json({
+        configured: false,
+        delivered: false,
+        message: 'N8N_WEBHOOK_URL is not configured yet in environment secrets.',
+      });
+    }
+    const delivered = await forwardToN8n(
+      'webhook_ping',
+      {
+        test: true,
+        source: 'admin_dashboard',
+        message: 'AutoVista Motors Admin Dashboard connectivity check',
+      },
+      { test: true, source: 'admin_dashboard' },
+    );
+    return res.json({
+      configured: true,
+      delivered,
+      message: delivered
+        ? 'Webhook ping delivered cleanly to your n8n workflow.'
+        : 'n8n endpoint did not return a 2xx response. Check that your webhook workflow is published.',
     });
   });
 

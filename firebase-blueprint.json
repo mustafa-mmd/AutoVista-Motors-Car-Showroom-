@@ -195,6 +195,76 @@
         }
       },
       "required": ["carId", "imageUrl", "updatedAt"]
+    },
+    "InventoryVehicle": {
+      "title": "InventoryVehicle",
+      "description": "Showroom vehicle record synced between Firestore, the AutoVista website, and n8n workflows (exact Google Sheet Inventory columns).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "make": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "year": { "type": "integer", "minimum": 1990, "maximum": 2035 },
+        "bodyType": { "type": "string", "enum": ["SUV", "Sedan", "Hatchback", "Coupe", "Electric", "Pickup"] },
+        "price": { "type": "number", "minimum": 0 },
+        "mileage": { "type": "number", "minimum": 0 },
+        "fuel": { "type": "string", "enum": ["Petrol", "Diesel", "Gasoline", "Hybrid", "Electric"] },
+        "transmission": { "type": "string", "enum": ["Automatic", "Manual"] },
+        "color": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Available", "Reserved", "Sold"] },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "make",
+        "model",
+        "year",
+        "bodyType",
+        "price",
+        "mileage",
+        "fuel",
+        "transmission",
+        "color",
+        "status",
+        "imageUrl",
+        "updatedAt"
+      ]
+    },
+    "ShowroomInfo": {
+      "title": "ShowroomInfo",
+      "description": "Live showroom profile, hours, contact details, and policies read by the website, AI chatbot, and n8n MCP get_showroom_info tool.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "hoursWeekday": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "hoursSunday": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "financingSummary": { "type": "string", "maxLength": 600 },
+        "returnPolicy": { "type": "string", "maxLength": 600 },
+        "inspectionSummary": { "type": "string", "maxLength": 600 },
+        "deliveryPolicy": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "address",
+        "phone",
+        "whatsapp",
+        "email",
+        "hoursWeekday",
+        "hoursSunday",
+        "financingSummary",
+        "returnPolicy",
+        "inspectionSummary",
+        "deliveryPolicy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -213,6 +283,14 @@
     "/car_images/{carId}": {
       "schema": { "$ref": "#/entities/CarImageOverride" },
       "description": "Public zero-PII vehicle photo URL overrides editable exclusively by the verified showroom owner."
+    },
+    "/inventory/{carId}": {
+      "schema": { "$ref": "#/entities/InventoryVehicle" },
+      "description": "Public zero-PII showroom vehicle inventory synced with Google Sheets and n8n; owner-only create/update/delete."
+    },
+    "/showroom_info/{docId}": {
+      "schema": { "$ref": "#/entities/ShowroomInfo" },
+      "description": "Public zero-PII showroom hours, location, contact info, and policy knowledge base read by the website, chatbot, and n8n MCP server."
     }
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, useScroll, useSpring } from 'framer-motion';
-import { Menu, X } from 'lucide-react';
+import { Menu, Shield, X } from 'lucide-react';
 import { Link, useRouter } from '../lib/router.tsx';
 import { cn } from '../lib/utils.ts';
 
@@ -9,6 +9,8 @@ const NAV_LINKS = [
   { label: 'Inventory', href: '/cars' },
   { label: 'Compare', href: '/compare' },
   { label: 'Finance', href: '/finance' },
+  { label: 'Services', href: '/services' },
+  { label: 'Chat', href: '/chat' },
   { label: 'Contact', href: '/contact' },
 ];
 
@@ -56,8 +58,8 @@ export function Navbar() {
           AutoVista <span className="text-[#E11D2E]">Motors</span>
         </Link>
 
-        {/* Zone 2: 5 clean single-line navigation links */}
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-7">
+        {/* Zone 2: Clean single-line navigation links */}
+        <nav aria-label="Primary" className="hidden md:flex items-center gap-6">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -75,8 +77,20 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* Zone 3: Single primary action button */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Admin dashboard button + primary action */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Link
+            href="/admin"
+            className={cn(
+              'hidden sm:inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+              isActive('/admin')
+                ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
+                : 'border-white/15 bg-white/[0.03] text-zinc-200 hover:border-white/35 hover:text-white',
+            )}
+          >
+            <Shield className="h-3.5 w-3.5 text-[#E11D2E]" aria-hidden="true" />
+            Admin
+          </Link>
           <Link
             href="/test-drive"
             className="hidden sm:inline-flex items-center justify-center h-10 px-4.5 rounded-lg bg-[#E11D2E] hover:bg-[#C81726] text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors shadow-[0_6px_20px_-6px_rgba(225,29,46,0.55)]"
@@ -120,8 +134,15 @@ export function Navbar() {
             </Link>
           ))}
           <Link
+            href="/admin"
+            className="mt-2 flex items-center justify-center gap-2 w-full text-center py-2.5 rounded-lg border border-white/15 bg-white/[0.03] hover:border-white/35 text-sm font-medium text-white transition-colors"
+          >
+            <Shield className="h-4 w-4 text-[#E11D2E]" aria-hidden="true" />
+            Admin Dashboard
+          </Link>
+          <Link
             href="/test-drive"
-            className="mt-3 block w-full text-center py-3 rounded-lg bg-[#E11D2E] hover:bg-[#C81726] text-sm font-medium text-white transition-colors"
+            className="mt-2 block w-full text-center py-3 rounded-lg bg-[#E11D2E] hover:bg-[#C81726] text-sm font-medium text-white transition-colors"
           >
             Book Test Drive
           </Link>

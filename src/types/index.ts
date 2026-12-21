@@ -1,6 +1,6 @@
 export type FuelType = 'Petrol' | 'Diesel' | 'Gasoline' | 'Hybrid' | 'Electric';
 export type TransmissionType = 'Automatic' | 'Manual';
-export type BodyType = 'SUV' | 'Sedan' | 'Hatchback' | 'Coupe' | 'Electric';
+export type BodyType = 'SUV' | 'Sedan' | 'Hatchback' | 'Coupe' | 'Electric' | 'Pickup';
 export type VehicleStatus = 'Available' | 'Reserved' | 'Sold';
 
 export interface Car {

@@ -10,6 +10,8 @@ export const SHOWROOM_BRANDS = [
   { name: 'BMW', origin: 'Germany', code: 'BMW' },
   { name: 'Mercedes-Benz', origin: 'Germany', code: 'MB' },
   { name: 'Tesla', origin: 'USA', code: 'TS' },
+  { name: 'Ford', origin: 'USA', code: 'FD' },
+  { name: 'Nissan', origin: 'Japan', code: 'NS' },
 ];
 
 export const BODY_TYPE_CARDS: {

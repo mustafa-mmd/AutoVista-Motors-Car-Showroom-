@@ -165,7 +165,83 @@ service cloud.firestore {
       allow delete: if isValidId(carId) && isAdmin();
     }
 
-    // 8. Admin Directory (Locked down: read self only, managed via console)
+    // 8. Inventory Collection (Zero PII: public showroom read, verified owner write/delete)
+    function isValidInventoryVehicle(data) {
+      return data.keys().hasAll([
+          'id', 'make', 'model', 'year', 'bodyType', 'price', 'mileage', 'fuel', 'transmission', 'color', 'status', 'imageUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'make', 'model', 'year', 'bodyType', 'price', 'mileage', 'fuel', 'transmission', 'color', 'status', 'imageUrl', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 2 && data.id.size() <= 32 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.make is string && data.make.size() >= 1 && data.make.size() <= 80
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 120
+        && data.year is int && data.year >= 1990 && data.year <= 2035
+        && data.bodyType in ['SUV', 'Sedan', 'Hatchback', 'Coupe', 'Electric', 'Pickup']
+        && data.price is number && data.price >= 0
+        && data.mileage is number && data.mileage >= 0
+        && data.fuel in ['Petrol', 'Diesel', 'Gasoline', 'Hybrid', 'Electric']
+        && data.transmission in ['Automatic', 'Manual']
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 80
+        && data.status in ['Available', 'Reserved', 'Sold']
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    match /inventory/{carId} {
+      allow get: if isValidId(carId);
+      allow list: if resource.data.make is string;
+
+      allow create, update: if isValidId(carId)
+        && isAdmin()
+        && isValidInventoryVehicle(incoming())
+        && incoming().id == carId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(carId) && isAdmin();
+    }
+
+    // 9. Showroom Info & Knowledge Base (Zero PII: public read, verified owner write/delete)
+    function isValidShowroomInfo(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'address', 'phone', 'whatsapp', 'email',
+          'hoursWeekday', 'hoursSunday', 'financingSummary',
+          'returnPolicy', 'inspectionSummary', 'deliveryPolicy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'address', 'phone', 'whatsapp', 'email',
+          'hoursWeekday', 'hoursSunday', 'financingSummary',
+          'returnPolicy', 'inspectionSummary', 'deliveryPolicy', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 2 && data.id.size() <= 32 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 240
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40
+        && data.whatsapp is string && data.whatsapp.size() <= 30
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.hoursWeekday is string && data.hoursWeekday.size() >= 1 && data.hoursWeekday.size() <= 120
+        && data.hoursSunday is string && data.hoursSunday.size() >= 1 && data.hoursSunday.size() <= 120
+        && data.financingSummary is string && data.financingSummary.size() <= 600
+        && data.returnPolicy is string && data.returnPolicy.size() <= 600
+        && data.inspectionSummary is string && data.inspectionSummary.size() <= 600
+        && data.deliveryPolicy is string && data.deliveryPolicy.size() <= 600
+        && data.updatedAt is timestamp;
+    }
+
+    match /showroom_info/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if resource.data.name is string;
+
+      allow create, update: if isValidId(docId)
+        && isAdmin()
+        && isValidShowroomInfo(incoming())
+        && incoming().id == docId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // 10. Admin Directory (Locked down: read self only, managed via console)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
       allow list, create, update, delete: if false;
