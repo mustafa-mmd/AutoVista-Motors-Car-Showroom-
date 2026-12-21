@@ -68,7 +68,7 @@ export function FinancePage() {
         <div
           role="tablist"
           aria-label="Calculator modes"
-          className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
+          className="flex sm:inline-flex items-center gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] overflow-x-auto no-scrollbar max-w-full"
         >
           {([
             { id: 'emi', label: 'EMI Calculator' },
@@ -81,7 +81,7 @@ export function FinancePage() {
               role="tab"
               aria-selected={tab === item.id}
               onClick={() => setTab(item.id)}
-              className={`h-10 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-10 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 tab === item.id
                   ? 'bg-[#E11D2E] text-white'
                   : 'text-zinc-400 hover:text-white'

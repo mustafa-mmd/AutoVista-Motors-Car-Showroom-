@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
+import { SHOWROOM_EASE, StaggerGrid, StaggerItem } from '../components/ui/motion.tsx';
 import {
   ArrowLeft,
   ArrowRight,
@@ -142,7 +143,7 @@ export function HomePage() {
       {/* 1. Cinematic Full-Width Hero with Smooth Scroll Parallax */}
       <section
         ref={heroRef}
-        className="relative min-h-[92vh] flex items-end lg:items-center overflow-hidden pt-24 pb-16"
+        className="relative min-h-[100svh] sm:min-h-[92vh] flex items-end lg:items-center overflow-hidden pt-24 pb-14 sm:pb-16"
       >
         <motion.div
           style={{ y: heroImgY, scale: heroImgScale }}
@@ -152,6 +153,7 @@ export function HomePage() {
             src={HERO_IMAGE}
             alt="Obsidian black luxury grand tourer sports coupe inside the AutoVista Motors showroom"
             loading="eager"
+            fetchPriority="high"
             className="w-full h-full object-cover object-center"
           />
         </motion.div>
@@ -159,11 +161,16 @@ export function HomePage() {
         {/* Measured scrim for crisp contrast on left headline zone */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0B0B0F]/95 via-[#0B0B0F]/70 to-[#0B0B0F]/20"
+          className="absolute inset-0 bg-gradient-to-r from-[#0B0B0F]/95 via-[#0B0B0F]/72 to-[#0B0B0F]/22"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-t from-[#0B0B0F] via-transparent to-[#0B0B0F]/45"
+        />
+        {/* Subtle luxury overhead showroom radial spotlight */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 h-[420px] w-[420px] sm:h-[560px] sm:w-[560px] rounded-full bg-[radial-gradient(circle,rgba(225,29,46,0.16)_0%,rgba(225,29,46,0.03)_45%,transparent_72%)] ambient-spotlight"
         />
 
         <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -197,18 +204,18 @@ export function HomePage() {
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.18 }}
-              className="mt-8 flex flex-wrap items-center gap-4"
+              transition={{ duration: 0.5, delay: 0.18, ease: SHOWROOM_EASE }}
+              className="mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4"
             >
               <Link
                 href="/test-drive"
-                className="inline-flex items-center justify-center h-12 px-7 rounded-lg bg-[#E11D2E] hover:bg-[#C81726] text-sm font-medium text-white transition-colors shadow-[0_10px_28px_-8px_rgba(225,29,46,0.65)] whitespace-nowrap"
+                className="inline-flex items-center justify-center h-12 px-7 rounded-lg bg-[#E11D2E] hover:bg-[#C81726] text-sm font-medium text-white transition-all hover:-translate-y-0.5 active:scale-[0.98] shadow-[0_10px_28px_-8px_rgba(225,29,46,0.65)] whitespace-nowrap"
               >
                 Book a Test Drive
               </Link>
               <Link
                 href="/compare"
-                className="inline-flex items-center justify-center h-12 px-7 rounded-lg border border-white/20 hover:border-white/40 bg-white/[0.04] backdrop-blur-sm text-sm font-medium text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center h-12 px-7 rounded-lg border border-white/20 hover:border-white/40 bg-white/[0.04] backdrop-blur-sm text-sm font-medium text-white transition-all hover:-translate-y-0.5 active:scale-[0.98] whitespace-nowrap"
               >
                 Compare & Research
               </Link>
@@ -343,28 +350,29 @@ export function HomePage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {SHOWROOM_TOOLS.map((tool) => {
             const Icon = tool.icon;
             return (
-              <Link
-                key={tool.title}
-                href={tool.href}
-                className="group glass-panel rounded-xl p-6 flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-1 hover:border-[#E11D2E]/50"
-              >
-                <div className="space-y-3">
-                  <Icon className="h-5 w-5 text-[#E11D2E]" aria-hidden="true" />
-                  <h3 className="font-display text-lg font-semibold text-white">{tool.title}</h3>
-                  <p className="text-sm leading-relaxed text-zinc-400">{tool.description}</p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-white group-hover:text-[#E11D2E] transition-colors">
-                  {tool.cta}
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-                </span>
-              </Link>
+              <StaggerItem key={tool.title} className="h-full">
+                <Link
+                  href={tool.href}
+                  className="group showroom-card glass-panel rounded-xl p-6 h-full flex flex-col justify-between gap-6 transition-all duration-300 hover:-translate-y-1 hover:border-[#E11D2E]/50"
+                >
+                  <div className="space-y-3">
+                    <Icon className="h-5 w-5 text-[#E11D2E]" aria-hidden="true" />
+                    <h3 className="font-display text-lg font-semibold text-white">{tool.title}</h3>
+                    <p className="text-sm leading-relaxed text-zinc-400">{tool.description}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-white group-hover:text-[#E11D2E] transition-colors">
+                    {tool.cta}
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  </span>
+                </Link>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
       </motion.section>
 
       {/* 4. Browse by Body Type & Browse by Brand */}
@@ -379,37 +387,38 @@ export function HomePage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {BODY_TYPE_CARDS.map((item) => (
-            <Link
-              key={item.type}
-              href={`/cars?bodyType=${encodeURIComponent(item.type)}`}
-              className="group relative aspect-[4/3] rounded-xl overflow-hidden border border-white/[0.08] bg-[#121218] transition-all duration-200 hover:-translate-y-1 hover:border-white/25"
-            >
-              <VehicleImage
-                src={item.image}
-                alt={`${item.type} vehicles at AutoVista Motors`}
-                className="w-full h-full transition-transform duration-500 group-hover:scale-105"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#0B0B0F]/95 via-[#0B0B0F]/30 to-transparent"
-              />
-              <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between">
-                <div>
-                  <h3 className="font-display text-xl font-semibold text-white">{item.type}</h3>
-                  <p className="text-xs text-zinc-300 mt-0.5">{item.subtitle}</p>
-                </div>
-                <ArrowRight
-                  className="h-4 w-4 text-zinc-300 group-hover:text-[#E11D2E] group-hover:translate-x-1 transition-all"
-                  aria-hidden="true"
+            <StaggerItem key={item.type}>
+              <Link
+                href={`/cars?bodyType=${encodeURIComponent(item.type)}`}
+                className="group showroom-card block relative aspect-[4/3] rounded-xl overflow-hidden border border-white/[0.08] bg-[#121218] transition-all duration-300 hover:-translate-y-1 hover:border-white/25"
+              >
+                <VehicleImage
+                  src={item.image}
+                  alt={`${item.type} vehicles at AutoVista Motors`}
+                  className="w-full h-full transition-transform duration-500 group-hover:scale-105"
                 />
-              </div>
-            </Link>
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0B0B0F]/95 via-[#0B0B0F]/30 to-transparent"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between">
+                  <div>
+                    <h3 className="font-display text-xl font-semibold text-white">{item.type}</h3>
+                    <p className="text-xs text-zinc-300 mt-0.5">{item.subtitle}</p>
+                  </div>
+                  <ArrowRight
+                    className="h-4 w-4 text-zinc-300 group-hover:text-[#E11D2E] group-hover:translate-x-1 transition-all"
+                    aria-hidden="true"
+                  />
+                </div>
+              </Link>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
 
-        {/* Brand logo grid */}
+        {/* Brand logo grid: balanced 5x2 layout on tablet/desktop, 2x5 on mobile */}
         <div className="mt-20">
           <div className="flex items-end justify-between gap-4 mb-8">
             <h3 className="font-display text-2xl font-bold tracking-tight text-white">
@@ -422,22 +431,23 @@ export function HomePage() {
               All makes
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          <StaggerGrid stagger={0.04} className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
             {SHOWROOM_BRANDS.map((brand) => (
-              <Link
-                key={brand.name}
-                href={`/cars?make=${encodeURIComponent(brand.name)}`}
-                className="group glass-panel rounded-xl py-5 px-3 flex flex-col items-center justify-center gap-2 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E11D2E]/60"
-              >
-                <span className="font-display text-lg font-bold tracking-wider text-white/90 group-hover:text-[#E11D2E] transition-colors">
-                  {brand.code}
-                </span>
-                <span className="text-xs text-zinc-400 group-hover:text-white transition-colors truncate max-w-full">
-                  {brand.name}
-                </span>
-              </Link>
+              <StaggerItem key={brand.name}>
+                <Link
+                  href={`/cars?make=${encodeURIComponent(brand.name)}`}
+                  className="group showroom-card glass-panel rounded-xl py-5 px-3 flex flex-col items-center justify-center gap-2 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E11D2E]/60"
+                >
+                  <span className="font-display text-lg font-bold tracking-wider text-white/90 group-hover:text-[#E11D2E] transition-colors">
+                    {brand.code}
+                  </span>
+                  <span className="text-xs text-zinc-400 group-hover:text-white transition-colors truncate max-w-full">
+                    {brand.name}
+                  </span>
+                </Link>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         </div>
       </motion.section>
 
@@ -453,18 +463,18 @@ export function HomePage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
+        <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
           {WHY_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
-              <div key={item.title} className="space-y-3.5 pt-5 border-t border-white/[0.12]">
+              <StaggerItem key={item.title} className="space-y-3.5 pt-5 border-t border-white/[0.12]">
                 <Icon className="h-5 w-5 text-[#E11D2E]" aria-hidden="true" />
                 <h3 className="font-display text-lg font-semibold text-white">{item.title}</h3>
                 <p className="text-sm leading-relaxed text-zinc-400">{item.description}</p>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
       </motion.section>
 
       {/* 6. EMI Calculator Section */}
@@ -527,24 +537,27 @@ export function HomePage() {
           </div>
 
           <div className="lg:col-span-8">
-            <motion.blockquote
-              key={activeTestimonial.id}
-              initial={{ opacity: 0, x: 12 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.3 }}
-              className="glass-panel rounded-xl p-8 sm:p-10"
-            >
-              <p className="font-display text-xl sm:text-2xl font-medium text-white leading-snug">
-                “{activeTestimonial.quote}”
-              </p>
-              <footer className="mt-6 pt-5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-sm">
-                <div>
-                  <p className="font-medium text-white">{activeTestimonial.name}</p>
-                  <p className="text-xs text-zinc-400 mt-0.5">{activeTestimonial.role}</p>
-                </div>
-                <span className="text-xs text-zinc-300">{activeTestimonial.vehicle}</span>
-              </footer>
-            </motion.blockquote>
+            <AnimatePresence mode="wait">
+              <motion.blockquote
+                key={activeTestimonial.id}
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.28, ease: SHOWROOM_EASE }}
+                className="glass-panel rounded-xl p-6 sm:p-10"
+              >
+                <p className="font-display text-xl sm:text-2xl font-medium text-white leading-snug">
+                  “{activeTestimonial.quote}”
+                </p>
+                <footer className="mt-6 pt-5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div>
+                    <p className="font-medium text-white">{activeTestimonial.name}</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">{activeTestimonial.role}</p>
+                  </div>
+                  <span className="text-xs text-zinc-300">{activeTestimonial.vehicle}</span>
+                </footer>
+              </motion.blockquote>
+            </AnimatePresence>
           </div>
         </div>
       </motion.section>

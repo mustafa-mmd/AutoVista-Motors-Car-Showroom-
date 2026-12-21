@@ -360,6 +360,8 @@ export async function deleteCarImageOverride(carId: string): Promise<void> {
   }
 }
 
+export const MAX_CAR_IMAGES = 6;
+
 export interface StoredInventoryItem {
   id: string;
   make: string;
@@ -373,7 +375,96 @@ export interface StoredInventoryItem {
   color: string;
   status: 'Available' | 'Reserved' | 'Sold';
   imageUrl: string;
+  images?: string[];
+  trim?: string;
+  engine?: string;
+  horsepower?: number;
+  drivetrain?: string;
+  seats?: number;
+  acceleration?: string;
+  interiorColor?: string;
+  description?: string;
+  features?: string[];
+  featured?: boolean;
+  hidden?: boolean;
   updatedAt?: Timestamp | null;
+}
+
+function sanitizeImageList(rawImages: string[] | undefined, fallbackPrimary: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const pushValid = (raw: string) => {
+    const clean = raw.trim().slice(0, 500);
+    if (!clean || seen.has(clean) || !isValidCarImageUrl(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  if (Array.isArray(rawImages)) {
+    for (const img of rawImages) {
+      if (typeof img === 'string') pushValid(img);
+      if (out.length >= MAX_CAR_IMAGES) break;
+    }
+  }
+  if (out.length === 0 && fallbackPrimary) {
+    pushValid(fallbackPrimary);
+  }
+  return out.slice(0, MAX_CAR_IMAGES);
+}
+
+function buildInventoryPayload(
+  item: Omit<StoredInventoryItem, 'updatedAt'>,
+): Omit<StoredInventoryItem, 'updatedAt'> {
+  const cleanId = item.id.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+  const cleanImages = sanitizeImageList(item.images, item.imageUrl ?? '');
+  const cleanPrimary = cleanImages[0] ?? '';
+
+  const payload: Omit<StoredInventoryItem, 'updatedAt'> = {
+    id: cleanId,
+    make: item.make.trim().slice(0, 80),
+    model: item.model.trim().slice(0, 120),
+    year: Math.round(Number(item.year)),
+    bodyType: item.bodyType,
+    price: Number(item.price),
+    mileage: Number(item.mileage),
+    fuel: item.fuel,
+    transmission: item.transmission,
+    color: item.color.trim().slice(0, 80),
+    status: item.status,
+    imageUrl: cleanPrimary,
+  };
+
+  if (cleanImages.length > 0) payload.images = cleanImages;
+  if (typeof item.trim === 'string' && item.trim.trim()) payload.trim = item.trim.trim().slice(0, 80);
+  if (typeof item.engine === 'string' && item.engine.trim()) payload.engine = item.engine.trim().slice(0, 120);
+  if (typeof item.horsepower === 'number' && Number.isFinite(item.horsepower) && item.horsepower >= 0) {
+    payload.horsepower = Math.min(3000, Math.round(item.horsepower));
+  }
+  if (typeof item.drivetrain === 'string' && item.drivetrain.trim()) {
+    payload.drivetrain = item.drivetrain.trim().slice(0, 80);
+  }
+  if (typeof item.seats === 'number' && Number.isFinite(item.seats) && item.seats >= 1) {
+    payload.seats = Math.min(12, Math.max(1, Math.round(item.seats)));
+  }
+  if (typeof item.acceleration === 'string' && item.acceleration.trim()) {
+    payload.acceleration = item.acceleration.trim().slice(0, 40);
+  }
+  if (typeof item.interiorColor === 'string' && item.interiorColor.trim()) {
+    payload.interiorColor = item.interiorColor.trim().slice(0, 80);
+  }
+  if (typeof item.description === 'string' && item.description.trim()) {
+    payload.description = item.description.trim().slice(0, 2000);
+  }
+  if (Array.isArray(item.features)) {
+    const cleanFeatures = item.features
+      .map((f) => (typeof f === 'string' ? f.trim().slice(0, 160) : ''))
+      .filter(Boolean)
+      .slice(0, 12);
+    if (cleanFeatures.length > 0) payload.features = cleanFeatures;
+  }
+  if (typeof item.featured === 'boolean') payload.featured = item.featured;
+  if (typeof item.hidden === 'boolean') payload.hidden = item.hidden;
+
+  return payload;
 }
 
 export async function fetchInventoryFromFirestore(): Promise<Record<string, StoredInventoryItem>> {
@@ -400,20 +491,9 @@ export async function seedInventoryToFirestore(
 ): Promise<number> {
   const batch = writeBatch(db);
   for (const car of cars) {
-    const cleanId = car.id.trim().slice(0, 32);
-    batch.set(doc(db, 'inventory', cleanId), {
-      id: cleanId,
-      make: car.make.trim().slice(0, 80),
-      model: car.model.trim().slice(0, 120),
-      year: Math.round(car.year),
-      bodyType: car.bodyType,
-      price: Number(car.price),
-      mileage: Number(car.mileage),
-      fuel: car.fuel,
-      transmission: car.transmission,
-      color: car.color.trim().slice(0, 80),
-      status: car.status,
-      imageUrl: (car.imageUrl ?? '').trim().slice(0, 500),
+    const payload = buildInventoryPayload(car);
+    batch.set(doc(db, 'inventory', payload.id), {
+      ...payload,
       updatedAt: serverTimestamp(),
     });
   }
@@ -448,24 +528,11 @@ export async function saveInventoryVehicle(
   if (cleanId.length < 2) {
     throw new Error('Car ID must be at least 2 characters (letters, numbers, hyphen).');
   }
-  const cleanImage = (item.imageUrl ?? '').trim().slice(0, 500);
-  if (cleanImage && !isValidCarImageUrl(cleanImage)) {
+  const rawImage = (item.imageUrl ?? '').trim().slice(0, 500);
+  if (rawImage && !isValidCarImageUrl(rawImage)) {
     throw new Error('Image URL must start with https:// (or leave blank for a silhouette).');
   }
-  const payload: Omit<StoredInventoryItem, 'updatedAt'> = {
-    id: cleanId,
-    make: item.make.trim().slice(0, 80),
-    model: item.model.trim().slice(0, 120),
-    year: Math.round(Number(item.year)),
-    bodyType: item.bodyType,
-    price: Number(item.price),
-    mileage: Number(item.mileage),
-    fuel: item.fuel,
-    transmission: item.transmission,
-    color: item.color.trim().slice(0, 80),
-    status: item.status,
-    imageUrl: cleanImage,
-  };
+  const payload = buildInventoryPayload(item);
   const path = `inventory/${cleanId}`;
   try {
     await setDoc(doc(db, 'inventory', cleanId), {

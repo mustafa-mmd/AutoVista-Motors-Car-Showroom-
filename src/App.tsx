@@ -1,21 +1,36 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import Lenis from 'lenis';
 import { Toaster } from 'sonner';
 import { AutoVistaAssistant } from './components/AutoVistaAssistant.tsx';
 import { Footer } from './components/Footer.tsx';
 import { Navbar } from './components/Navbar.tsx';
+import { SHOWROOM_EASE } from './components/ui/motion.tsx';
 import { RouterProvider, useRouter } from './lib/router.tsx';
 import { VehicleMediaProvider } from './lib/vehicle-media.tsx';
-import { AdminPage } from './pages/AdminPage.tsx';
-import { CarDetailPage } from './pages/CarDetailPage.tsx';
-import { ChatPage } from './pages/ChatPage.tsx';
-import { ComparePage } from './pages/ComparePage.tsx';
-import { ContactPage } from './pages/ContactPage.tsx';
-import { FinancePage } from './pages/FinancePage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
-import { InventoryPage } from './pages/InventoryPage.tsx';
-import { ServicesPage } from './pages/ServicesPage.tsx';
-import { TestDrivePage } from './pages/TestDrivePage.tsx';
+
+const AdminPage = lazy(() => import('./pages/AdminPage.tsx').then((m) => ({ default: m.AdminPage })));
+const CarDetailPage = lazy(() => import('./pages/CarDetailPage.tsx').then((m) => ({ default: m.CarDetailPage })));
+const ChatPage = lazy(() => import('./pages/ChatPage.tsx').then((m) => ({ default: m.ChatPage })));
+const ComparePage = lazy(() => import('./pages/ComparePage.tsx').then((m) => ({ default: m.ComparePage })));
+const ContactPage = lazy(() => import('./pages/ContactPage.tsx').then((m) => ({ default: m.ContactPage })));
+const FinancePage = lazy(() => import('./pages/FinancePage.tsx').then((m) => ({ default: m.FinancePage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage.tsx').then((m) => ({ default: m.InventoryPage })));
+const ServicesPage = lazy(() => import('./pages/ServicesPage.tsx').then((m) => ({ default: m.ServicesPage })));
+const TestDrivePage = lazy(() => import('./pages/TestDrivePage.tsx').then((m) => ({ default: m.TestDrivePage })));
+
+function RouteFallback() {
+  return (
+    <div
+      className="min-h-[60vh] flex items-center justify-center bg-[#0B0B0F]"
+      role="status"
+      aria-label="Loading page"
+    >
+      <div className="h-8 w-8 rounded-full border-2 border-white/15 border-t-[#E11D2E] animate-spin" />
+    </div>
+  );
+}
 
 function SmoothScrollManager() {
   const { pathname } = useRouter();
@@ -55,46 +70,61 @@ function RouteView() {
   const { pathname } = useRouter();
   const normalized = pathname !== '/' && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
-  if (normalized === '/cars') return <InventoryPage />;
-  if (normalized.startsWith('/cars/')) {
+  let page = <HomePage />;
+  if (normalized === '/cars') page = <InventoryPage />;
+  else if (normalized.startsWith('/cars/')) {
     const carId = decodeURIComponent(normalized.slice('/cars/'.length));
-    return <CarDetailPage carId={carId} />;
-  }
-  if (normalized === '/compare') return <ComparePage />;
-  if (normalized === '/test-drive') return <TestDrivePage />;
-  if (normalized === '/finance') return <FinancePage />;
-  if (normalized === '/services') return <ServicesPage />;
-  if (normalized === '/chat') return <ChatPage />;
-  if (normalized === '/contact') return <ContactPage />;
-  if (normalized === '/admin') return <AdminPage />;
-  return <HomePage />;
+    page = <CarDetailPage carId={carId} />;
+  } else if (normalized === '/compare') page = <ComparePage />;
+  else if (normalized === '/test-drive') page = <TestDrivePage />;
+  else if (normalized === '/finance') page = <FinancePage />;
+  else if (normalized === '/services') page = <ServicesPage />;
+  else if (normalized === '/chat') page = <ChatPage />;
+  else if (normalized === '/contact') page = <ContactPage />;
+  else if (normalized === '/admin') page = <AdminPage />;
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={normalized}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.22, ease: SHOWROOM_EASE }}
+      >
+        <Suspense fallback={<RouteFallback />}>{page}</Suspense>
+      </motion.div>
+    </AnimatePresence>
+  );
 }
 
 export default function App() {
   return (
-    <RouterProvider>
-      <VehicleMediaProvider>
-        <SmoothScrollManager />
-        <div className="min-h-screen flex flex-col bg-[#0B0B0F] text-white font-sans">
-          <Navbar />
-          <main className="flex-1">
-            <RouteView />
-          </main>
-          <Footer />
-          <AutoVistaAssistant />
-          <Toaster
-            theme="dark"
-            position="top-right"
-            toastOptions={{
-              style: {
-                background: '#121218',
-                border: '1px solid rgba(255,255,255,0.12)',
-                color: '#ffffff',
-              },
-            }}
-          />
-        </div>
-      </VehicleMediaProvider>
-    </RouterProvider>
+    <MotionConfig reducedMotion="user">
+      <RouterProvider>
+        <VehicleMediaProvider>
+          <SmoothScrollManager />
+          <div className="min-h-screen flex flex-col bg-[#0B0B0F] text-white font-sans overflow-x-clip">
+            <Navbar />
+            <main className="flex-1 min-w-0">
+              <RouteView />
+            </main>
+            <Footer />
+            <AutoVistaAssistant />
+            <Toaster
+              theme="dark"
+              position="top-right"
+              toastOptions={{
+                style: {
+                  background: '#121218',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  color: '#ffffff',
+                },
+              }}
+            />
+          </div>
+        </VehicleMediaProvider>
+      </RouterProvider>
+    </MotionConfig>
   );
 }

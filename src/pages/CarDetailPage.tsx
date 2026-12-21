@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { SHOWROOM_EASE } from '../components/ui/motion.tsx';
 import {
   ArrowLeft,
   Check,
@@ -90,6 +92,30 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
   }, [carId, allCars]);
 
   useEffect(() => {
+    if (gallery.length === 0) return;
+
+    // Preload primary image via <link rel="preload"> for fastest first paint
+    const headLink = document.createElement('link');
+    headLink.rel = 'preload';
+    headLink.as = 'image';
+    headLink.href = gallery[0];
+    document.head.appendChild(headLink);
+
+    // Eagerly decode all remaining gallery images (max 6) so switching is instant
+    const preloaded: HTMLImageElement[] = gallery.map((url) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      return img;
+    });
+
+    return () => {
+      headLink.remove();
+      preloaded.length = 0;
+    };
+  }, [gallery.join('|')]);
+
+  useEffect(() => {
     if (!lightboxOpen || gallery.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightboxOpen(false);
@@ -168,13 +194,53 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
         {/* Gallery */}
         <div className="lg:col-span-7 space-y-4">
           <div className="relative group rounded-xl overflow-hidden border border-white/[0.08] bg-[#121218] aspect-[4/3]">
-            <VehicleImage
-              src={gallery[safeImageIdx]}
-              car={car}
-              alt={`${car.year} ${car.make} ${car.model} photo ${safeImageIdx + 1}`}
-              loading="eager"
-              className={gallery.length > 0 ? 'w-full h-full cursor-zoom-in' : 'w-full h-full'}
-            />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={gallery[safeImageIdx] ?? `fallback-${car.id}`}
+                initial={{ opacity: 0.4, scale: 1.02 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0.4 }}
+                transition={{ duration: 0.22, ease: SHOWROOM_EASE }}
+                className="w-full h-full"
+                onClick={() => gallery.length > 0 && setLightboxOpen(true)}
+              >
+                <VehicleImage
+                  src={gallery[safeImageIdx]}
+                  car={car}
+                  alt={`${car.year} ${car.make} ${car.model} photo ${safeImageIdx + 1}`}
+                  loading="eager"
+                  fetchPriority="high"
+                  className={gallery.length > 0 ? 'w-full h-full cursor-zoom-in' : 'w-full h-full'}
+                />
+              </motion.div>
+            </AnimatePresence>
+
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImageIdx((prev) => (prev - 1 + gallery.length) % gallery.length)
+                  }
+                  aria-label="Previous photo"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-[#0B0B0F]/75 border border-white/15 backdrop-blur-md text-white flex items-center justify-center hover:bg-[#0B0B0F] hover:border-white/35 transition-all cursor-pointer opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveImageIdx((prev) => (prev + 1) % gallery.length)}
+                  aria-label="Next photo"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-[#0B0B0F]/75 border border-white/15 backdrop-blur-md text-white flex items-center justify-center hover:bg-[#0B0B0F] hover:border-white/35 transition-all cursor-pointer opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <span className="absolute bottom-4 left-4 h-8 px-3 rounded-lg bg-[#0B0B0F]/80 border border-white/15 backdrop-blur-md text-xs font-medium text-white inline-flex items-center tabular-nums">
+                  {safeImageIdx + 1} / {gallery.length}
+                </span>
+              </>
+            )}
+
             {gallery.length > 0 && (
               <button
                 type="button"
@@ -189,23 +255,24 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
           </div>
 
           {gallery.length > 1 && (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
               {gallery.map((img, idx) => (
                 <button
-                  key={idx}
+                  key={`${img}-${idx}`}
                   type="button"
                   onClick={() => setActiveImageIdx(idx)}
                   aria-label={`View image ${idx + 1}`}
                   className={`relative aspect-[4/3] rounded-lg overflow-hidden border transition-all cursor-pointer ${
                     safeImageIdx === idx
-                      ? 'border-[#E11D2E] ring-1 ring-[#E11D2E]'
-                      : 'border-white/[0.08] opacity-70 hover:opacity-100'
+                      ? 'border-[#E11D2E] ring-1 ring-[#E11D2E] opacity-100'
+                      : 'border-white/[0.08] opacity-65 hover:opacity-100'
                   }`}
                 >
                   <VehicleImage
                     src={img}
                     car={car}
                     compact
+                    loading="eager"
                     alt={`${car.make} ${car.model} thumbnail ${idx + 1}`}
                     className="w-full h-full"
                   />
@@ -227,14 +294,14 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
             <p className="text-base text-zinc-300 mt-1">{car.trim}</p>
           </div>
 
-          <div className="pt-5 border-t border-white/[0.08] flex items-end justify-between gap-4">
+          <div className="pt-5 border-t border-white/[0.08] flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs text-zinc-400">Showroom Price</p>
               <p className="font-display text-3xl sm:text-4xl font-bold text-white tabular-nums mt-0.5">
                 {formatCurrency(car.price)}
               </p>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <p className="text-xs text-zinc-400">Est. Monthly EMI</p>
               <p className="font-display text-xl font-semibold text-white tabular-nums mt-0.5">
                 {formatCurrency(quickEmi.monthlyPayment)}
@@ -245,10 +312,10 @@ export function CarDetailPage({ carId }: CarDetailPageProps) {
 
           <p className="text-sm leading-relaxed text-zinc-300">{car.description}</p>
 
-          <div className="grid grid-cols-3 gap-3 py-4 border-y border-white/[0.08] text-center">
-            <div>
-              <p className="text-xs text-zinc-400">Mileage</p>
-              <p className="mt-0.5 text-sm font-medium text-white tabular-nums">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 py-4 border-y border-white/[0.08] text-center">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs text-zinc-400">Mileage</p>
+              <p className="mt-0.5 text-xs sm:text-sm font-medium text-white tabular-nums truncate">
                 {formatNumber(car.mileage)} mi
               </p>
             </div>

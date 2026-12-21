@@ -32,7 +32,7 @@ export const BODY_TYPE_CARDS: {
   {
     type: 'Hatchback',
     subtitle: 'Sharp urban agility',
-    image: '/src/assets/images/car_hatchback_graphite_1797665570744.jpg',
+    image: '/src/assets/images/av005_swift_glx_1797855537870.jpg',
   },
   {
     type: 'Electric',

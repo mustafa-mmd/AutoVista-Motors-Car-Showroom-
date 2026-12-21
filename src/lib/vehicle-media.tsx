@@ -40,13 +40,19 @@ function buildCarFromFirestore(item: StoredInventoryItem): Car {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  const hasImg = Boolean(item.imageUrl?.trim());
+  const orderedImages =
+    Array.isArray(item.images) && item.images.length > 0
+      ? item.images.filter(Boolean).slice(0, 6)
+      : item.imageUrl?.trim()
+        ? [item.imageUrl.trim()]
+        : [];
+  const hasImg = orderedImages.length > 0;
   return {
     id: item.id,
     slug: `${slug}-${item.id.toLowerCase()}`,
     make: item.make,
     model: item.model,
-    trim: item.bodyType,
+    trim: item.trim || item.bodyType,
     year: item.year,
     price: item.price,
     mileage: item.mileage,
@@ -56,27 +62,42 @@ function buildCarFromFirestore(item: StoredInventoryItem): Car {
     color: item.color,
     paintHex: guessPaintHex(item.color),
     hasExactPhoto: hasImg,
-    interiorColor: 'Showroom Standard Interior',
-    engine: item.fuel === 'Electric' ? 'Electric Drive Motor' : `${item.fuel} Powertrain`,
-    horsepower: item.fuel === 'Electric' ? 320 : item.bodyType === 'Pickup' ? 200 : 180,
-    drivetrain: item.bodyType === 'SUV' || item.bodyType === 'Pickup' ? '4WD / AWD' : 'FWD / RWD',
-    seats: item.bodyType === 'Coupe' ? 4 : 5,
-    acceleration: 'N/A',
-    images: hasImg ? [item.imageUrl] : [],
-    features: [
-      '210-Point Certified Inspection',
-      '7-Day Return Guarantee',
-      'Transparent Showroom Financing',
-      'Live Test Drive Booking Available',
-    ],
+    interiorColor: item.interiorColor || 'Showroom Standard Interior',
+    engine:
+      item.engine || (item.fuel === 'Electric' ? 'Electric Drive Motor' : `${item.fuel} Powertrain`),
+    horsepower:
+      typeof item.horsepower === 'number'
+        ? item.horsepower
+        : item.fuel === 'Electric'
+          ? 320
+          : item.bodyType === 'Pickup'
+            ? 200
+            : 180,
+    drivetrain:
+      item.drivetrain || (item.bodyType === 'SUV' || item.bodyType === 'Pickup' ? '4WD / AWD' : 'FWD / RWD'),
+    seats: typeof item.seats === 'number' ? item.seats : item.bodyType === 'Coupe' ? 4 : 5,
+    acceleration: item.acceleration || 'N/A',
+    images: orderedImages,
+    features:
+      Array.isArray(item.features) && item.features.length > 0
+        ? item.features
+        : [
+            '210-Point Certified Inspection',
+            '7-Day Return Guarantee',
+            'Transparent Showroom Financing',
+            'Live Test Drive Booking Available',
+          ],
     status: item.status,
-    featured: false,
-    description: `${item.year} ${item.make} ${item.model} finished in ${item.color}. Listed directly via AutoVista Motors live Firestore inventory.`,
+    featured: Boolean(item.featured),
+    description:
+      item.description ||
+      `${item.year} ${item.make} ${item.model} finished in ${item.color}. Listed directly via AutoVista Motors live Firestore inventory.`,
   };
 }
 
 interface VehicleMediaContextValue {
   allCars: Car[];
+  hiddenSeedCars: Car[];
   overrides: Record<string, string>;
   inventoryMap: Record<string, StoredInventoryItem>;
   showroomInfo: Omit<StoredShowroomInfo, 'updatedAt'>;
@@ -129,13 +150,18 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const allCars = useMemo<Car[]>(() => {
-    const mergedSeeds = SEED_CARS.map((seed) => {
+    const mergedSeeds = SEED_CARS.filter((seed) => !inventoryMap[seed.id]?.hidden).map((seed) => {
       const live = inventoryMap[seed.id];
       if (!live) return seed;
+      const customGallery =
+        Array.isArray(live.images) && live.images.length > 0
+          ? live.images.filter(Boolean).slice(0, 6)
+          : null;
       return {
         ...seed,
         make: live.make,
         model: live.model,
+        trim: live.trim || seed.trim,
         year: live.year,
         bodyType: live.bodyType,
         price: live.price,
@@ -143,15 +169,32 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
         fuel: live.fuel,
         transmission: live.transmission,
         color: live.color,
+        paintHex: guessPaintHex(live.color),
         status: live.status,
+        engine: live.engine || seed.engine,
+        horsepower: typeof live.horsepower === 'number' ? live.horsepower : seed.horsepower,
+        drivetrain: live.drivetrain || seed.drivetrain,
+        seats: typeof live.seats === 'number' ? live.seats : seed.seats,
+        acceleration: live.acceleration || seed.acceleration,
+        interiorColor: live.interiorColor || seed.interiorColor,
+        description: live.description || seed.description,
+        features:
+          Array.isArray(live.features) && live.features.length > 0 ? live.features : seed.features,
+        featured: typeof live.featured === 'boolean' ? live.featured : seed.featured,
+        images: customGallery ?? seed.images,
       };
     });
     const customCars = Object.values(inventoryMap)
-      .filter((item) => !SEED_ID_SET.has(item.id))
+      .filter((item) => !SEED_ID_SET.has(item.id) && !item.hidden)
       .sort((a, b) => a.id.localeCompare(b.id))
       .map(buildCarFromFirestore);
     return [...mergedSeeds, ...customCars];
   }, [inventoryMap]);
+
+  const hiddenSeedCars = useMemo<Car[]>(
+    () => SEED_CARS.filter((seed) => Boolean(inventoryMap[seed.id]?.hidden)),
+    [inventoryMap],
+  );
 
   const isSeedVehicle = useCallback((carId: string) => SEED_ID_SET.has(carId), []);
 
@@ -188,17 +231,27 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const getPrimaryImage = useCallback(
-    (car: Car) => overrides[car.id] || inventoryMap[car.id]?.imageUrl || car.images[0] || '',
+    (car: Car) => {
+      const liveGallery = inventoryMap[car.id]?.images;
+      if (Array.isArray(liveGallery) && liveGallery.length > 0 && liveGallery[0]) {
+        return liveGallery[0];
+      }
+      return overrides[car.id] || inventoryMap[car.id]?.imageUrl || car.images[0] || '';
+    },
     [overrides, inventoryMap],
   );
 
   const getGalleryImages = useCallback(
     (car: Car) => {
+      const liveGallery = inventoryMap[car.id]?.images;
+      if (Array.isArray(liveGallery) && liveGallery.length > 0) {
+        return liveGallery.filter(Boolean).slice(0, 6);
+      }
       const custom = overrides[car.id] || inventoryMap[car.id]?.imageUrl;
       if (custom) {
         return custom === INTERIOR_PHOTO ? [custom] : [custom, INTERIOR_PHOTO];
       }
-      return car.images;
+      return car.images.slice(0, 6);
     },
     [overrides, inventoryMap],
   );
@@ -210,7 +263,14 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
 
   const getImageSourceLabel = useCallback(
     (car: Car): 'Custom URL' | 'Studio photo' | 'Studio silhouette' => {
-      if (overrides[car.id] || inventoryMap[car.id]?.imageUrl) return 'Custom URL';
+      const liveGallery = inventoryMap[car.id]?.images;
+      if (
+        (Array.isArray(liveGallery) && liveGallery.length > 0) ||
+        overrides[car.id] ||
+        inventoryMap[car.id]?.imageUrl
+      ) {
+        return 'Custom URL';
+      }
       if (car.images[0]) return 'Studio photo';
       return 'Studio silhouette';
     },
@@ -224,6 +284,7 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
   const value = useMemo(
     () => ({
       allCars,
+      hiddenSeedCars,
       overrides,
       inventoryMap,
       showroomInfo,
@@ -243,6 +304,7 @@ export function VehicleMediaProvider({ children }: { children: React.ReactNode }
     }),
     [
       allCars,
+      hiddenSeedCars,
       overrides,
       inventoryMap,
       showroomInfo,

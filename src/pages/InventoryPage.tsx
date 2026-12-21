@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { LayoutGrid, List, SlidersHorizontal, X } from 'lucide-react';
+import { SHOWROOM_EASE } from '../components/ui/motion.tsx';
 import { CarCard } from '../components/CarCard.tsx';
 import { Button, Input, Label, Select, Skeleton } from '../components/ui/primitives.tsx';
 import { filterCarsLocal } from '../lib/data-source.ts';
@@ -361,23 +363,23 @@ export function InventoryPage() {
         {/* Results Column */}
         <div className="lg:col-span-9 space-y-6">
           {/* Toolbar */}
-          <div className="glass-panel rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+          <div className="glass-panel rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div className="flex items-center justify-between sm:justify-start gap-3">
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(true)}
-                className="lg:hidden inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-white/15 text-xs font-medium text-white cursor-pointer"
+                className="lg:hidden inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-white/15 text-xs font-medium text-white cursor-pointer whitespace-nowrap"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
               </button>
-              <p className="text-sm text-zinc-300 tabular-nums">
+              <p className="text-sm text-zinc-300 tabular-nums whitespace-nowrap">
                 {loading ? 'Loading inventory…' : `${data?.total ?? 0} vehicles`}
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="w-44">
+            <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+              <div className="flex-1 sm:w-44 sm:flex-none min-w-0">
                 <Select
                   aria-label="Sort vehicles"
                   value={sort}
@@ -385,7 +387,7 @@ export function InventoryPage() {
                     setSort(e.target.value as NonNullable<CarFilterParams['sort']>);
                     setPage(1);
                   }}
-                  className="h-9 text-xs"
+                  className="h-10 sm:h-9 text-xs"
                 >
                   <option value="featured">Featured First</option>
                   <option value="price_asc">Price: Low to High</option>
@@ -463,11 +465,11 @@ export function InventoryPage() {
 
               {/* Pagination */}
               {data.totalPages > 1 && (
-                <div className="pt-6 flex items-center justify-between border-t border-white/[0.08]">
+                <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/[0.08]">
                   <p className="text-xs text-zinc-400 tabular-nums">
                     Page {data.page} of {data.totalPages}
                   </p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
@@ -522,37 +524,49 @@ export function InventoryPage() {
         </div>
       </div>
 
-      {/* Mobile Filter Drawer */}
-      {mobileFiltersOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Filter inventory"
-          className="fixed inset-0 z-50 lg:hidden flex"
-        >
+      {/* Animated Mobile Filter Drawer */}
+      <AnimatePresence>
+        {mobileFiltersOpen && (
           <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={() => setMobileFiltersOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-xs bg-[#0E0E14] border-r border-white/10 h-full overflow-y-auto p-6">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
-              <span className="font-display text-lg font-semibold text-white">Filter Cars</span>
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen(false)}
-                aria-label="Close filters"
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {filtersContent}
-            <Button className="w-full mt-6" onClick={() => setMobileFiltersOpen(false)}>
-              Show Results
-            </Button>
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter inventory"
+            className="fixed inset-0 z-50 lg:hidden flex"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+              onClick={() => setMobileFiltersOpen(false)}
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.28, ease: SHOWROOM_EASE }}
+              className="relative z-10 w-[88vw] max-w-xs bg-[#0E0E14] border-r border-white/10 h-full overflow-y-auto p-6"
+            >
+              <div className="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
+                <span className="font-display text-lg font-semibold text-white">Filter Cars</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  aria-label="Close filters"
+                  className="h-10 w-10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {filtersContent}
+              <Button className="w-full mt-6" onClick={() => setMobileFiltersOpen(false)}>
+                Show Results
+              </Button>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }

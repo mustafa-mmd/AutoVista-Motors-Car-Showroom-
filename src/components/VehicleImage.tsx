@@ -11,6 +11,7 @@ interface VehicleImageProps {
   compact?: boolean;
   className?: string;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export function VehicleImage({
@@ -20,6 +21,7 @@ export function VehicleImage({
   compact = false,
   className,
   loading = 'lazy',
+  fetchPriority = 'auto',
 }: VehicleImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -51,6 +53,8 @@ export function VehicleImage({
       src={src}
       alt={alt}
       loading={loading}
+      decoding="async"
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={cn('object-cover object-center', className)}

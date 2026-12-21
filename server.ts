@@ -5,6 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
+import { GoogleGenAI } from '@google/genai';
 import { createCarDataSource } from './src/lib/data-source.ts';
 import type { CarFilterParams, LeadInquiry, TestDriveBooking } from './src/types/index.ts';
 
@@ -14,6 +15,23 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 const carRepo = createCarDataSource(process.env.DATA_SOURCE ?? 'seed');
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+function getCloudinaryConfig(): { cloudName: string; apiKey: string; apiSecret: string } | null {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (!cloudName || !apiKey || !apiSecret) return null;
+  return { cloudName, apiKey, apiSecret };
+}
 
 export const SHOWROOM_TIME_SLOTS = [
   '09:30 AM',
@@ -66,18 +84,85 @@ const researchSchema = z.object({
   query: z.string().trim().min(2, 'Enter a car or research question').max(220),
 });
 
+function isBlockedWebhookHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
 function getValidWebhookUrl(): string | null {
   const raw = process.env.N8N_WEBHOOK_URL?.trim();
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
+    const allowedProtocol = isProduction
+      ? parsed.protocol === 'https:'
+      : parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (!allowedProtocol || isBlockedWebhookHost(parsed.hostname)) {
+      return null;
     }
-    return null;
+    return parsed.toString();
   } catch {
     return null;
   }
+}
+
+function isSafeImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  return /^(https:\/\/|\/src\/assets\/)[^\s]+$/.test(trimmed);
+}
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const buckets = new Map<string, RateBucket>();
+  const cleanup = setInterval(() => {
+    const now = Date.now();
+    for (const [key, bucket] of buckets) {
+      if (bucket.resetAt <= now) buckets.delete(key);
+    }
+  }, windowMs);
+  cleanup.unref?.();
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const existing = buckets.get(key);
+    if (!existing || existing.resetAt <= now) {
+      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (existing.count >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many requests. Please wait a moment and try again.',
+      });
+    }
+    existing.count += 1;
+    return next();
+  };
 }
 
 /**
@@ -106,6 +191,7 @@ async function forwardToN8n(
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      redirect: 'error',
       body: JSON.stringify({
         event: eventType,
         Event: eventType,
@@ -164,7 +250,271 @@ function buildSlotIsoRange(date: string, slot: string): { startIso: string; endI
 
 async function createServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  const apiPostLimiter = createRateLimiter(40, 60_000);
+  const webhookTestLimiter = createRateLimiter(10, 60_000);
+  const aiSuggestLimiter = createRateLimiter(20, 60_000);
+  const uploadLimiter = createRateLimiter(30, 60_000);
+
+  // Route-scoped higher limit strictly for image uploads to Cloudinary CDN
+  const uploadImageSchema = z.object({
+    carId: z
+      .string()
+      .trim()
+      .min(2)
+      .max(32)
+      .regex(/^[a-zA-Z0-9_-]+$/),
+    dataUrl: z
+      .string()
+      .trim()
+      .refine(
+        (v) => /^data:image\/(jpeg|jpg|png|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(v),
+        'Please upload a valid JPEG, PNG, WebP, or AVIF image.',
+      ),
+  });
+
+  app.post(
+    '/api/upload-image',
+    uploadLimiter,
+    express.json({ limit: '8mb' }),
+    async (req, res) => {
+      const cfg = getCloudinaryConfig();
+      if (!cfg) {
+        return res.status(503).json({
+          configured: false,
+          error:
+            'Cloudinary is not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Settings > Secrets to enable direct file uploads.',
+        });
+      }
+
+      const parsed = uploadImageSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          configured: true,
+          error: parsed.error.issues[0]?.message || 'Invalid image upload payload.',
+        });
+      }
+
+      const base64Part = parsed.data.dataUrl.split(',')[1] ?? '';
+      const approxBytes = Math.ceil((base64Part.length * 3) / 4);
+      if (approxBytes > 6 * 1024 * 1024) {
+        return res.status(413).json({
+          configured: true,
+          error: 'Image file is too large. Please keep each photo under 6 MB.',
+        });
+      }
+
+      const timestamp = Math.floor(Date.now() / 1000);
+      const safeFolder = `autovista/${parsed.data.carId.toUpperCase()}`;
+      const paramsToSign = `folder=${safeFolder}&timestamp=${timestamp}${cfg.apiSecret}`;
+      const signature = crypto.createHash('sha1').update(paramsToSign).digest('hex');
+
+      const form = new URLSearchParams();
+      form.append('file', parsed.data.dataUrl);
+      form.append('api_key', cfg.apiKey);
+      form.append('timestamp', String(timestamp));
+      form.append('folder', safeFolder);
+      form.append('signature', signature);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const cldRes = await fetch(
+          `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/image/upload`,
+          {
+            method: 'POST',
+            body: form,
+            signal: controller.signal,
+          },
+        );
+        const cldJson = (await cldRes.json()) as {
+          secure_url?: string;
+          public_id?: string;
+          error?: { message?: string };
+        };
+        if (!cldRes.ok || !cldJson.secure_url) {
+          return res.status(502).json({
+            configured: true,
+            error: cldJson.error?.message || 'Cloudinary rejected the upload. Check your credentials.',
+          });
+        }
+        // Serve auto-format WebP/AVIF + auto quality + max 1280px width for fast showroom loading
+        const optimizedUrl = cldJson.secure_url.replace(
+          '/upload/',
+          '/upload/f_auto,q_auto,w_1280,c_limit/',
+        );
+        return res.status(201).json({
+          configured: true,
+          url: optimizedUrl,
+          publicId: cldJson.public_id ?? '',
+        });
+      } catch {
+        return res.status(504).json({
+          configured: true,
+          error: 'Image upload timed out. Please try again with a smaller file.',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' && req.path !== '/upload-image') {
+      return apiPostLimiter(req, res, next);
+    }
+    return next();
+  });
+
+  // Server-side Gemini AI vehicle data & copywriter suggestion endpoint
+  const aiCarSuggestSchema = z.object({
+    mode: z.enum(['full', 'description', 'features', 'specs']).default('full'),
+    make: z.string().trim().min(1, 'Enter a vehicle make first').max(80),
+    model: z.string().trim().min(1, 'Enter a vehicle model first').max(120),
+    year: z.coerce.number().int().min(1990).max(2035).optional(),
+    bodyType: z.string().trim().max(40).optional().default(''),
+    fuel: z.string().trim().max(40).optional().default(''),
+    transmission: z.string().trim().max(40).optional().default(''),
+    color: z.string().trim().max(80).optional().default(''),
+    mileage: z.coerce.number().min(0).optional(),
+    price: z.coerce.number().min(0).optional(),
+    trim: z.string().trim().max(80).optional().default(''),
+    extraNotes: z.string().trim().max(400).optional().default(''),
+  });
+
+  app.post('/api/ai/suggest-car', aiSuggestLimiter, async (req, res) => {
+    const parsed = aiCarSuggestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Please enter the car make and model first.',
+      });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured yet. Please select or add your key in Settings > Secrets.',
+      });
+    }
+
+    const d = parsed.data;
+    const contextLines = [
+      `Make: ${d.make}`,
+      `Model: ${d.model}`,
+      d.year ? `Year: ${d.year}` : '',
+      d.trim ? `Trim: ${d.trim}` : '',
+      d.bodyType ? `Body Type: ${d.bodyType}` : '',
+      d.fuel ? `Fuel: ${d.fuel}` : '',
+      d.transmission ? `Transmission: ${d.transmission}` : '',
+      d.color ? `Exterior Color: ${d.color}` : '',
+      typeof d.mileage === 'number' ? `Mileage: ${d.mileage} miles` : '',
+      typeof d.price === 'number' && d.price > 0 ? `Price: $${d.price}` : '',
+      d.extraNotes ? `Admin notes: ${d.extraNotes}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const modeGoal =
+      d.mode === 'description'
+        ? 'Focus especially on crafting a polished 2-sentence luxury showroom description highlighting condition, driving character, and appeal.'
+        : d.mode === 'features'
+          ? 'Focus especially on returning 6 realistic, concise factory equipment & safety highlights (3-6 words each).'
+          : d.mode === 'specs'
+            ? 'Focus especially on accurate trim, bodyType, fuel, transmission, engine, horsepower, drivetrain, seats, acceleration (0-60 mph format like "6.2s (0–60 mph)"), interiorColor, and realistic market suggestedPrice.'
+            : 'Fill in accurate specs, realistic USD market suggestedPrice, a refined 2-sentence luxury showroom description, and 6 concise key features.';
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'You are an expert luxury automotive catalog editor for AutoVista Motors. Return strictly valid JSON matching the schema with accurate, realistic manufacturer specifications and refined concise showroom copy (no hype clichés, no emojis, no markdown).',
+        input: `Vehicle details:\n${contextLines}\n\nTask: ${modeGoal}`,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              trim: { type: 'string', description: 'Concise trim or variant label, e.g. M Sport or Hybrid' },
+              bodyType: {
+                type: 'string',
+                enum: ['SUV', 'Sedan', 'Hatchback', 'Coupe', 'Electric', 'Pickup'],
+              },
+              fuel: {
+                type: 'string',
+                enum: ['Petrol', 'Diesel', 'Hybrid', 'Electric'],
+              },
+              transmission: {
+                type: 'string',
+                enum: ['Automatic', 'Manual'],
+              },
+              engine: { type: 'string', description: 'Accurate engine/motor summary, e.g. 2.0L Turbo I4' },
+              horsepower: { type: 'number', description: 'Estimated horsepower as a whole number' },
+              drivetrain: { type: 'string', description: 'e.g. All-Wheel Drive, 4WD, Front-Wheel Drive, Rear-Wheel Drive' },
+              seats: { type: 'integer', description: 'Seating capacity between 2 and 9' },
+              acceleration: { type: 'string', description: '0-60 mph time, e.g. 5.6s (0–60 mph)' },
+              interiorColor: { type: 'string', description: 'Realistic matching cabin material & color' },
+              suggestedPrice: { type: 'number', description: 'Realistic retail USD price as whole number' },
+              description: { type: 'string', description: '2 crisp, refined showroom sentences' },
+              features: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Exactly 6 concise key features (3-6 words each)',
+              },
+            },
+            required: [
+              'trim',
+              'bodyType',
+              'fuel',
+              'transmission',
+              'engine',
+              'horsepower',
+              'drivetrain',
+              'seats',
+              'acceleration',
+              'interiorColor',
+              'suggestedPrice',
+              'description',
+              'features',
+            ],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        return res.status(502).json({ error: 'AI returned an empty response. Please try again.' });
+      }
+      const suggestion = JSON.parse(rawText);
+      return res.json({ suggestion });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not generate AI suggestions right now.';
+      console.error('POST /api/ai/suggest-car error:', msg);
+      const isAuthErr = /403|401|API_KEY_INVALID|PERMISSION_DENIED/i.test(msg);
+      const isQuotaErr = /429|RESOURCE_EXHAUSTED/i.test(msg);
+      return res.status(isAuthErr ? 403 : isQuotaErr ? 429 : 502).json({
+        error: isAuthErr
+          ? 'Gemini API key is invalid or unauthorized. Please check Settings > Secrets.'
+          : isQuotaErr
+            ? 'Gemini API quota reached. Please wait a moment or check your billing key in Settings > Secrets.'
+            : 'AI suggestion service encountered an error. Please try again.',
+      });
+    }
+  });
 
   // 1. Read Google Sheet-compatible Inventory (`read: sheet`)
   app.get('/api/cars', async (req, res) => {
@@ -453,7 +803,34 @@ async function createServer() {
       transmission: z.string().trim().max(40).optional().default(''),
       color: z.string().trim().max(80).optional().default(''),
       status: z.enum(['Available', 'Reserved', 'Sold']).optional().default('Available'),
-      imageUrl: z.string().trim().max(500).optional().default(''),
+      imageUrl: z
+        .string()
+        .trim()
+        .max(500)
+        .optional()
+        .default('')
+        .refine(isSafeImageUrl, 'Image URL must use https:// or /src/assets/'),
+      images: z
+        .array(
+          z
+            .string()
+            .trim()
+            .max(500)
+            .refine(isSafeImageUrl, 'Image URL must use https:// or /src/assets/'),
+        )
+        .max(6)
+        .optional(),
+      trim: z.string().trim().max(80).optional(),
+      engine: z.string().trim().max(120).optional(),
+      horsepower: z.number().min(0).max(3000).optional(),
+      drivetrain: z.string().trim().max(80).optional(),
+      seats: z.number().int().min(1).max(12).optional(),
+      acceleration: z.string().trim().max(40).optional(),
+      interiorColor: z.string().trim().max(80).optional(),
+      description: z.string().trim().max(2000).optional(),
+      features: z.array(z.string().trim().max(120)).max(12).optional(),
+      featured: z.boolean().optional(),
+      hidden: z.boolean().optional(),
     }),
   });
 
@@ -547,10 +924,12 @@ async function createServer() {
     return res.json({
       n8nWebhookConfigured: Boolean(getValidWebhookUrl()),
       tavilyConfigured: Boolean(process.env.TAVILY_API_KEY?.trim()),
+      cloudinaryConfigured: Boolean(getCloudinaryConfig()),
+      geminiConfigured: Boolean(getGeminiClient()),
     });
   });
 
-  app.post('/api/integrations/test-webhook', async (_req, res) => {
+  app.post('/api/integrations/test-webhook', webhookTestLimiter, async (_req, res) => {
     const configured = Boolean(getValidWebhookUrl());
     if (!configured) {
       return res.json({
@@ -672,7 +1051,21 @@ async function createServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
+      const assetsImagesDir = path.join(distDir, 'src', 'assets', 'images');
+      if (fs.existsSync(assetsImagesDir)) {
+        app.use(
+          '/src/assets/images',
+          express.static(assetsImagesDir, {
+            maxAge: '7d',
+            immutable: true,
+          }),
+        );
+      }
+      app.use(
+        express.static(distDir, {
+          maxAge: '1h',
+        }),
+      );
       app.use('*', (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
       });

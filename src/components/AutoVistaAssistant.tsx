@@ -96,7 +96,7 @@ export function AutoVistaAssistant() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col items-end">
       <AnimatePresence>
         {open && (
           <motion.section
@@ -105,8 +105,8 @@ export function AutoVistaAssistant() {
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="mb-3 w-[calc(100vw-2.5rem)] sm:w-96 h-[510px] max-h-[75vh] rounded-2xl glass-overlay shadow-2xl flex flex-col overflow-hidden"
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="mb-3 w-[calc(100vw-2rem)] sm:w-96 h-[500px] max-h-[calc(100svh-5.5rem)] rounded-2xl glass-overlay shadow-2xl flex flex-col overflow-hidden"
           >
             <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
               <div>

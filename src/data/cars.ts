@@ -1,11 +1,25 @@
 import type { Car } from '../types/index.ts';
 
+const IMG_COROLLA = '/src/assets/images/av001_corolla_altis_1797855538087.jpg';
 const IMG_FORTUNER = '/src/assets/images/av002_toyota_fortuner_legender_1797851175511.jpg';
+const IMG_CIVIC = '/src/assets/images/av003_civic_rs_1797855539031.jpg';
+const IMG_CRV = '/src/assets/images/av004_crv_hybrid_1797855538724.jpg';
+const IMG_SWIFT = '/src/assets/images/av005_swift_glx_1797855537870.jpg';
 const IMG_JIMNY = '/src/assets/images/av006_suzuki_jimny_sierra_1797851176263.jpg';
+const IMG_TUCSON = '/src/assets/images/av007_hyundai_tucson_1797855539637.jpg';
+const IMG_ELANTRA_N = '/src/assets/images/av008_elantra_n_1797855539826.jpg';
+const IMG_SPORTAGE = '/src/assets/images/av009_kia_sportage_1797855566640.jpg';
+const IMG_PICANTO = '/src/assets/images/av010_kia_picanto_1797855566487.jpg';
 const IMG_BMW_330I = '/src/assets/images/av011_bmw_330i_msport_1797851177550.jpg';
 const IMG_BMW_M440I = '/src/assets/images/av012_bmw_m440i_coupe_1797851176101.jpg';
+const IMG_C300 = '/src/assets/images/av013_mercedes_c300_1797855566934.jpg';
 const IMG_GLC_300 = '/src/assets/images/av014_mercedes_glc300_suv_1797851176796.jpg';
 const IMG_MODEL_3 = '/src/assets/images/av015_tesla_model3_silver_1797851176574.jpg';
+const IMG_MODEL_Y = '/src/assets/images/av016_tesla_modely_1797855568714.jpg';
+const IMG_RANGER = '/src/assets/images/av017_ford_ranger_1797855569290.jpg';
+const IMG_MUSTANG = '/src/assets/images/av018_mustang_gt_1797855569322.jpg';
+const IMG_XTRAIL = '/src/assets/images/av019_nissan_xtrail_1797855638459.jpg';
+const IMG_NAVARA = '/src/assets/images/av020_nissan_navara_1797855637985.jpg';
 const IMG_INTERIOR = '/src/assets/images/car_interior_cockpit_1797665570974.jpg';
 
 /**
@@ -27,14 +41,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Sedan',
     color: 'White',
     paintHex: '#EAECEF',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Charcoal Fabric & Leatherette',
     engine: '1.8L Inline-4 Dual VVT-i',
     horsepower: 138,
     drivetrain: 'Front-Wheel Drive',
     seats: 5,
     acceleration: '9.4s (0–60 mph)',
-    images: [],
+    images: [IMG_COROLLA, IMG_INTERIOR],
     features: [
       'Toyota Safety Sense',
       'Apple CarPlay & Android Auto',
@@ -97,14 +111,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Sedan',
     color: 'Sonic Gray',
     paintHex: '#6F7A82',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black Leather w/ Red Stitch',
     engine: '1.5L VTEC Turbocharged I4',
     horsepower: 180,
     drivetrain: 'Front-Wheel Drive',
     seats: 5,
     acceleration: '7.4s (0–60 mph)',
-    images: [],
+    images: [IMG_CIVIC, IMG_INTERIOR],
     features: [
       'Honda Sensing Safety Suite',
       'Bose 12-Speaker Audio',
@@ -132,14 +146,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'SUV',
     color: 'Crystal Black',
     paintHex: '#23262E',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black Perforated Leather',
     engine: '2.0L Two-Motor Hybrid',
     horsepower: 204,
     drivetrain: 'Real Time AWD',
     seats: 5,
     acceleration: '7.6s (0–60 mph)',
-    images: [],
+    images: [IMG_CRV, IMG_INTERIOR],
     features: [
       'Zero Delivery Mileage',
       'Real Time All-Wheel Drive',
@@ -167,14 +181,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Hatchback',
     color: 'Fire Red',
     paintHex: '#DC2626',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Dark Charcoal Cloth',
     engine: '1.2L DualJet Inline-4',
     horsepower: 89,
     drivetrain: 'Front-Wheel Drive',
     seats: 5,
     acceleration: '10.6s (0–60 mph)',
-    images: [],
+    images: [IMG_SWIFT, IMG_INTERIOR],
     features: [
       'Push-Button Start & Keyless Entry',
       'LED Daytime Running Lights',
@@ -237,14 +251,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'SUV',
     color: 'Amazon Gray',
     paintHex: '#59615C',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Obsidian Black Leatherette',
     engine: '1.6L Turbo Hybrid I4',
     horsepower: 226,
     drivetrain: 'HTRAC AWD',
     seats: 5,
     acceleration: '7.1s (0–60 mph)',
-    images: [],
+    images: [IMG_TUCSON, IMG_INTERIOR],
     features: [
       'Panoramic Curved Display',
       'Heated Front Seats',
@@ -272,14 +286,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Sedan',
     color: 'Performance Blue',
     paintHex: '#38BDF8',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black Suede & Leather Sport Buckets',
     engine: '2.0L Turbocharged Flat-Power I4',
     horsepower: 276,
     drivetrain: 'Front-Wheel Drive w/ eLSD',
     seats: 5,
     acceleration: '5.1s (0–60 mph)',
-    images: [],
+    images: [IMG_ELANTRA_N, IMG_INTERIOR],
     features: [
       '6-Speed Manual w/ Rev-Matching',
       'Electronic Limited-Slip Differential',
@@ -307,14 +321,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'SUV',
     color: 'Snow White',
     paintHex: '#F3F4F6',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black SynTex Leather',
     engine: '1.6L Turbo Hybrid',
     horsepower: 227,
     drivetrain: 'Active AWD',
     seats: 5,
     acceleration: '7.2s (0–60 mph)',
-    images: [],
+    images: [IMG_SPORTAGE, IMG_INTERIOR],
     features: [
       'Dual 12.3-Inch Panoramic Displays',
       'Zero Delivery Mileage',
@@ -342,14 +356,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Hatchback',
     color: 'Clear White',
     paintHex: '#E5E7EB',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Charcoal Woven Cloth',
     engine: '1.0L Inline-3 MPI',
     horsepower: 66,
     drivetrain: 'Front-Wheel Drive',
     seats: 5,
     acceleration: '13.5s (0–60 mph)',
-    images: [],
+    images: [IMG_PICANTO, IMG_INTERIOR],
     features: [
       '5-Speed Manual Transmission',
       'Compact City Dimensions',
@@ -447,14 +461,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Sedan',
     color: 'Obsidian Black',
     paintHex: '#1E2028',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black MB-Tex & Metal Weave',
     engine: '2.0L Turbo w/ 48V Mild Hybrid',
     horsepower: 255,
     drivetrain: '4MATIC AWD',
     seats: 5,
     acceleration: '5.9s (0–60 mph)',
-    images: [],
+    images: [IMG_C300, IMG_INTERIOR],
     features: [
       '11.9-Inch Portrait MBUX Screen',
       'Burmester 3D Surround Audio',
@@ -552,14 +566,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Electric',
     color: 'Pearl White',
     paintHex: '#F1F5F9',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black Vegan Leather',
     engine: 'Dual-Motor Electric',
     horsepower: 384,
     drivetrain: 'All-Wheel Drive',
     seats: 5,
     acceleration: '4.8s (0–60 mph)',
-    images: [],
+    images: [IMG_MODEL_Y, IMG_INTERIOR],
     features: [
       'Zero Delivery Mileage',
       'Long-Range Dual-Motor AWD',
@@ -587,14 +601,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Pickup',
     color: 'Meteor Gray',
     paintHex: '#525B63',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Ebony Leather w/ Cyber Orange Stitch',
     engine: '2.0L Bi-Turbo Diesel I4',
     horsepower: 207,
     drivetrain: '4WD',
     seats: 5,
     acceleration: '9.1s (0–60 mph)',
-    images: [],
+    images: [IMG_RANGER, IMG_INTERIOR],
     features: [
       '12-Inch Vertical SYNC 4 Display',
       '360-Degree Camera & Tow Assist',
@@ -622,14 +636,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Coupe',
     color: 'Race Red',
     paintHex: '#DC2626',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Ebony Cloth Sport Seats',
     engine: '5.0L Coyote V8',
     horsepower: 460,
     drivetrain: 'Rear-Wheel Drive',
     seats: 4,
     acceleration: '4.3s (0–60 mph)',
-    images: [],
+    images: [IMG_MUSTANG, IMG_INTERIOR],
     features: [
       '6-Speed Manual w/ Rev-Matching',
       'Active Valve Performance Exhaust',
@@ -657,14 +671,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'SUV',
     color: 'Brilliant Silver',
     paintHex: '#CBD5E1',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Charcoal Leatherette',
     engine: '1.5L e-POWER Hybrid',
     horsepower: 201,
     drivetrain: 'e-4ORCE AWD',
     seats: 5,
     acceleration: '7.0s (0–60 mph)',
-    images: [],
+    images: [IMG_XTRAIL, IMG_INTERIOR],
     features: [
       'e-4ORCE Electric All-Wheel Drive',
       'ProPILOT Highway Assist',
@@ -692,14 +706,14 @@ export const SEED_CARS: Car[] = [
     bodyType: 'Pickup',
     color: 'Stealth Gray',
     paintHex: '#64748B',
-    hasExactPhoto: false,
+    hasExactPhoto: true,
     interiorColor: 'Black Leather w/ Red Accents',
     engine: '2.3L Twin-Turbo Diesel I4',
     horsepower: 188,
     drivetrain: '4WD',
     seats: 5,
     acceleration: '9.8s (0–60 mph)',
-    images: [],
+    images: [IMG_NAVARA, IMG_INTERIOR],
     features: [
       'Low Mileage (4,500 mi)',
       'Intelligent Around View Monitor',

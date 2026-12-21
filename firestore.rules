@@ -171,7 +171,9 @@ service cloud.firestore {
           'id', 'make', 'model', 'year', 'bodyType', 'price', 'mileage', 'fuel', 'transmission', 'color', 'status', 'imageUrl', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'make', 'model', 'year', 'bodyType', 'price', 'mileage', 'fuel', 'transmission', 'color', 'status', 'imageUrl', 'updatedAt'
+          'id', 'make', 'model', 'year', 'bodyType', 'price', 'mileage', 'fuel', 'transmission', 'color', 'status', 'imageUrl',
+          'images', 'trim', 'engine', 'horsepower', 'drivetrain', 'seats', 'acceleration', 'interiorColor', 'description', 'features', 'featured', 'hidden',
+          'updatedAt'
         ])
         && data.id is string && data.id.size() >= 2 && data.id.size() <= 32 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
         && data.make is string && data.make.size() >= 1 && data.make.size() <= 80
@@ -185,6 +187,18 @@ service cloud.firestore {
         && data.color is string && data.color.size() >= 1 && data.color.size() <= 80
         && data.status in ['Available', 'Reserved', 'Sold']
         && data.imageUrl is string && data.imageUrl.size() <= 500
+        && (!('images' in data) || (data.images is list && data.images.size() <= 6))
+        && (!('trim' in data) || (data.trim is string && data.trim.size() <= 80))
+        && (!('engine' in data) || (data.engine is string && data.engine.size() <= 120))
+        && (!('horsepower' in data) || (data.horsepower is number && data.horsepower >= 0 && data.horsepower <= 3000))
+        && (!('drivetrain' in data) || (data.drivetrain is string && data.drivetrain.size() <= 80))
+        && (!('seats' in data) || (data.seats is int && data.seats >= 1 && data.seats <= 12))
+        && (!('acceleration' in data) || (data.acceleration is string && data.acceleration.size() <= 40))
+        && (!('interiorColor' in data) || (data.interiorColor is string && data.interiorColor.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && (!('features' in data) || (data.features is list && data.features.size() <= 12))
+        && (!('featured' in data) || data.featured is bool)
+        && (!('hidden' in data) || data.hidden is bool)
         && data.updatedAt is timestamp;
     }
 

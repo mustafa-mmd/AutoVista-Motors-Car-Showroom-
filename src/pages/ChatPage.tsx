@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { ArrowUpRight, Clock, MapPin, MessageSquare, Phone, Send, Sparkles } from 'lucide-react';
+import { SHOWROOM_EASE } from '../components/ui/motion.tsx';
 import { askShowroomAssistant } from '../lib/assistant-engine.ts';
 import { Link, usePageMeta } from '../lib/router.tsx';
 import { useVehicleMedia } from '../lib/vehicle-media.tsx';
@@ -112,8 +114,8 @@ export function ChatPage() {
   return (
     <div className="pt-26 pb-16 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sidebar: Prompt starters & live showroom snapshot */}
-        <aside className="lg:col-span-4 space-y-5">
+        {/* Sidebar: Prompt starters & live showroom snapshot (below chat on mobile) */}
+        <aside className="order-2 lg:order-1 lg:col-span-4 space-y-5">
           <div className="space-y-2">
             <p className="text-sm font-medium text-[#E11D2E]">AutoVista Concierge</p>
             <h1 className="font-display text-3xl font-bold tracking-tight text-white">
@@ -176,10 +178,10 @@ export function ChatPage() {
           </div>
         </aside>
 
-        {/* Main Chat Thread */}
+        {/* Main Chat Thread (first on mobile for immediate interaction) */}
         <section
           aria-label="Showroom Chatbot Conversation"
-          className="lg:col-span-8 glass-panel rounded-2xl flex flex-col h-[calc(100vh-10rem)] min-h-[540px] max-h-[780px] overflow-hidden"
+          className="order-1 lg:order-2 lg:col-span-8 glass-panel rounded-2xl flex flex-col h-[68svh] min-h-[420px] lg:h-[calc(100vh-10rem)] lg:min-h-[540px] max-h-[780px] overflow-hidden"
         >
           <header className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -219,12 +221,15 @@ export function ChatPage() {
             className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5"
           >
             {messages.map((msg) => (
-              <div
+              <motion.div
                 key={msg.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: SHOWROOM_EASE }}
                 className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
+                  className={`max-w-[90%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
                     msg.role === 'user'
                       ? 'bg-[#E11D2E] text-white'
                       : 'bg-white/[0.05] text-zinc-100 border border-white/[0.08]'
@@ -252,7 +257,7 @@ export function ChatPage() {
                     ))}
                   </div>
                 )}
-              </div>
+              </motion.div>
             ))}
             {sending && (
               <div className="flex items-start">

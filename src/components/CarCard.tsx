@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { Link } from '../lib/router.tsx';
 import { calculateEmi, cn, formatCurrency, formatNumber } from '../lib/utils.ts';
@@ -10,7 +11,7 @@ interface CarCardProps {
   layout?: 'grid' | 'list';
 }
 
-export function CarCard({ car, layout = 'grid' }: CarCardProps) {
+export const CarCard = memo(function CarCard({ car, layout = 'grid' }: CarCardProps) {
   const { getPrimaryImage, getEffectiveStatus } = useVehicleMedia();
   const primarySrc = getPrimaryImage(car);
   const effectiveStatus = getEffectiveStatus(car);
@@ -18,7 +19,7 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
 
   if (layout === 'list') {
     return (
-      <article className="group glass-panel rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20">
+      <article className="group showroom-card glass-panel rounded-xl overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25">
         <Link href={`/cars/${car.id}`} className="flex flex-col md:flex-row items-stretch">
           <div className="relative md:w-80 lg:w-96 shrink-0 aspect-[4/3] md:aspect-auto bg-[#0E0E14] overflow-hidden">
             <VehicleImage
@@ -81,7 +82,7 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
   }
 
   return (
-    <article className="group glass-panel rounded-xl overflow-hidden flex flex-col h-full transition-all duration-200 hover:-translate-y-1 hover:border-white/20">
+    <article className="group showroom-card glass-panel rounded-xl overflow-hidden flex flex-col h-full transition-all duration-300 hover:-translate-y-1 hover:border-white/25">
       <Link href={`/cars/${car.id}`} className="flex flex-col h-full">
         <div className="relative aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
           <VehicleImage
@@ -135,4 +136,4 @@ export function CarCard({ car, layout = 'grid' }: CarCardProps) {
       </Link>
     </article>
   );
-}
+});

@@ -3,19 +3,23 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import {
   Building2,
+  Copy,
   Database,
   Download,
   Image as ImageIcon,
+  Loader2,
   LogOut,
   Pencil,
   Plus,
   RotateCcw,
   Shield,
+  Sparkles,
   Trash2,
   Webhook,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { GalleryManager } from '../components/admin/GalleryManager.tsx';
 import { VehicleImage } from '../components/VehicleImage.tsx';
 import { Button, Input, Label, Select, Textarea } from '../components/ui/primitives.tsx';
 import { SEED_CARS } from '../data/cars.ts';
@@ -58,6 +62,7 @@ interface VehicleFormState {
   id: string;
   make: string;
   model: string;
+  trim: string;
   year: string;
   bodyType: BodyType;
   price: string;
@@ -65,8 +70,17 @@ interface VehicleFormState {
   fuel: FuelType;
   transmission: TransmissionType;
   color: string;
+  interiorColor: string;
+  engine: string;
+  horsepower: string;
+  drivetrain: string;
+  seats: string;
+  acceleration: string;
+  description: string;
+  featuresText: string;
+  featured: boolean;
   status: VehicleStatus;
-  imageUrl: string;
+  images: string[];
 }
 
 function suggestNextCarId(cars: Car[]): string {
@@ -86,6 +100,7 @@ function createEmptyVehicleForm(cars: Car[]): VehicleFormState {
     id: suggestNextCarId(cars),
     make: '',
     model: '',
+    trim: '',
     year: String(new Date().getFullYear()),
     bodyType: 'SUV',
     price: '',
@@ -93,8 +108,17 @@ function createEmptyVehicleForm(cars: Car[]): VehicleFormState {
     fuel: 'Petrol',
     transmission: 'Automatic',
     color: '',
+    interiorColor: '',
+    engine: '',
+    horsepower: '',
+    drivetrain: '',
+    seats: '5',
+    acceleration: '',
+    description: '',
+    featuresText: '',
+    featured: false,
     status: 'Available',
-    imageUrl: '',
+    images: [],
   };
 }
 
@@ -132,11 +156,13 @@ export function AdminPage() {
 
   const {
     allCars,
+    hiddenSeedCars,
     overrides,
     inventoryMap,
     showroomInfo,
     isSeedVehicle,
     getPrimaryImage,
+    getGalleryImages,
     getEffectiveStatus,
     getImageSourceLabel,
     setLocalOverride,
@@ -156,12 +182,16 @@ export function AdminPage() {
   const [photoDrafts, setPhotoDrafts] = useState<Record<string, string>>({});
   const [savingCarId, setSavingCarId] = useState<string | null>(null);
   const [seedingInventory, setSeedingInventory] = useState(false);
+  const [restoringHidden, setRestoringHidden] = useState(false);
   const [editorMode, setEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
   const [vehicleForm, setVehicleForm] = useState<VehicleFormState>(() =>
     createEmptyVehicleForm(SEED_CARS),
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [savingVehicle, setSavingVehicle] = useState(false);
+  const [aiLoadingMode, setAiLoadingMode] = useState<'full' | 'description' | 'features' | 'specs' | null>(null);
+  const [cloudinaryConfigured, setCloudinaryConfigured] = useState<boolean | null>(null);
+  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingCarId, setDeletingCarId] = useState<string | null>(null);
   const [infoForm, setInfoForm] = useState<Omit<StoredShowroomInfo, 'updatedAt'>>(showroomInfo);
@@ -179,6 +209,26 @@ export function AdminPage() {
   useEffect(() => {
     setInfoForm(showroomInfo);
   }, [showroomInfo]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/integrations/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { cloudinaryConfigured?: boolean; geminiConfigured?: boolean } | null) => {
+        if (!active || !data) return;
+        setCloudinaryConfigured(Boolean(data.cloudinaryConfigured));
+        setGeminiConfigured(Boolean(data.geminiConfigured));
+      })
+      .catch(() => {
+        if (active) {
+          setCloudinaryConfigured(false);
+          setGeminiConfigured(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
@@ -354,13 +404,13 @@ export function AdminPage() {
       </div>
 
       {/* Live Firestore KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <button
           type="button"
           onClick={() => setTab('photos')}
-          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer min-w-0"
         >
-          <p className="text-xs text-zinc-400">Total Vehicles</p>
+          <p className="text-xs text-zinc-400 truncate">Total Vehicles</p>
           <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
             {allCars.length}
           </p>
@@ -368,9 +418,9 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('photos')}
-          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer min-w-0"
         >
-          <p className="text-xs text-zinc-400">Available Now</p>
+          <p className="text-xs text-zinc-400 truncate">Available Now</p>
           <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
             {availableVehiclesCount}
           </p>
@@ -378,9 +428,9 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('leads')}
-          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer min-w-0"
         >
-          <p className="text-xs text-zinc-400">Open Leads</p>
+          <p className="text-xs text-zinc-400 truncate">Open Leads</p>
           <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
             {openLeadsCount}
           </p>
@@ -388,9 +438,9 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('bookings')}
-          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer"
+          className="glass-panel rounded-xl p-4 text-left hover:border-white/25 transition-colors cursor-pointer min-w-0"
         >
-          <p className="text-xs text-zinc-400">Confirmed Bookings</p>
+          <p className="text-xs text-zinc-400 truncate">Confirmed Bookings</p>
           <p className="mt-1.5 font-display text-2xl font-bold text-white tabular-nums">
             {confirmedBookingsCount}
           </p>
@@ -398,11 +448,11 @@ export function AdminPage() {
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+      <div className="flex sm:inline-flex items-center gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] overflow-x-auto no-scrollbar max-w-full">
         <button
           type="button"
           onClick={() => setTab('leads')}
-          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             tab === 'leads' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -411,7 +461,7 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('bookings')}
-          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+          className={`h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             tab === 'bookings' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -420,7 +470,7 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('photos')}
-          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             tab === 'photos' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -430,7 +480,7 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => setTab('showroom')}
-          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             tab === 'showroom' ? 'bg-[#E11D2E] text-white' : 'text-zinc-400 hover:text-white'
           }`}
         >
@@ -665,7 +715,7 @@ export function AdminPage() {
       {tab === 'photos' && (() => {
         const openCreateForm = () => {
           setFormError(null);
-          setVehicleForm(createEmptyVehicleForm(allCars));
+          setVehicleForm(createEmptyVehicleForm([...allCars, ...hiddenSeedCars]));
           setEditorMode('create');
           requestAnimationFrame(() => {
             editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -679,6 +729,7 @@ export function AdminPage() {
             id: car.id,
             make: live?.make ?? car.make,
             model: live?.model ?? car.model,
+            trim: live?.trim ?? car.trim,
             year: String(live?.year ?? car.year),
             bodyType: live?.bodyType ?? car.bodyType,
             price: String(live?.price ?? car.price),
@@ -686,13 +737,170 @@ export function AdminPage() {
             fuel: live?.fuel ?? car.fuel,
             transmission: live?.transmission ?? car.transmission,
             color: live?.color ?? car.color,
+            interiorColor: live?.interiorColor ?? car.interiorColor,
+            engine: live?.engine ?? car.engine,
+            horsepower: String(live?.horsepower ?? car.horsepower ?? ''),
+            drivetrain: live?.drivetrain ?? car.drivetrain,
+            seats: String(live?.seats ?? car.seats ?? 5),
+            acceleration: live?.acceleration ?? car.acceleration,
+            description: live?.description ?? car.description,
+            featuresText: (live?.features ?? car.features ?? []).join('\n'),
+            featured: Boolean(live?.featured ?? car.featured),
             status: live?.status ?? getEffectiveStatus(car),
-            imageUrl: overrides[car.id] ?? live?.imageUrl ?? (isSeedVehicle(car.id) ? '' : car.images[0] ?? ''),
+            images: getGalleryImages(car),
           });
           setEditorMode('edit');
           requestAnimationFrame(() => {
             editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
+        };
+
+        const openDuplicateForm = (car: Car) => {
+          setFormError(null);
+          const nextId = suggestNextCarId([...allCars, ...hiddenSeedCars]);
+          setVehicleForm({
+            id: nextId,
+            make: car.make,
+            model: car.model,
+            trim: car.trim,
+            year: String(car.year),
+            bodyType: car.bodyType,
+            price: String(car.price),
+            mileage: String(car.mileage),
+            fuel: car.fuel,
+            transmission: car.transmission,
+            color: car.color,
+            interiorColor: car.interiorColor,
+            engine: car.engine,
+            horsepower: String(car.horsepower ?? ''),
+            drivetrain: car.drivetrain,
+            seats: String(car.seats ?? 5),
+            acceleration: car.acceleration,
+            description: car.description,
+            featuresText: (car.features ?? []).join('\n'),
+            featured: false,
+            status: 'Available',
+            images: getGalleryImages(car),
+          });
+          setEditorMode('create');
+          toast.info(`Duplicated into new draft ${nextId}`);
+          requestAnimationFrame(() => {
+            editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        };
+
+        const callAiSuggest = async (mode: 'full' | 'description' | 'features' | 'specs') => {
+          setFormError(null);
+          const make = vehicleForm.make.trim();
+          const model = vehicleForm.model.trim();
+          if (!make || !model) {
+            setFormError('Enter Make and Model first so AI can suggest accurate details.');
+            toast.error('Enter Make and Model first');
+            return;
+          }
+          setAiLoadingMode(mode);
+          try {
+            const res = await fetch('/api/ai/suggest-car', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                mode,
+                make,
+                model,
+                year: vehicleForm.year ? Number(vehicleForm.year) : undefined,
+                bodyType: vehicleForm.bodyType,
+                fuel: vehicleForm.fuel,
+                transmission: vehicleForm.transmission,
+                color: vehicleForm.color,
+                mileage: vehicleForm.mileage ? Number(vehicleForm.mileage) : undefined,
+                price: vehicleForm.price ? Number(vehicleForm.price) : undefined,
+                trim: vehicleForm.trim,
+              }),
+            });
+            const json = (await res.json()) as {
+              error?: string;
+              suggestion?: {
+                trim?: string;
+                bodyType?: BodyType;
+                fuel?: FuelType;
+                transmission?: TransmissionType;
+                engine?: string;
+                horsepower?: number;
+                drivetrain?: string;
+                seats?: number;
+                acceleration?: string;
+                interiorColor?: string;
+                suggestedPrice?: number;
+                description?: string;
+                features?: string[];
+              };
+            };
+            if (!res.ok || !json.suggestion) {
+              throw new Error(json.error || 'Could not generate AI suggestions.');
+            }
+            const s = json.suggestion;
+            setVehicleForm((prev) => ({
+              ...prev,
+              ...(mode === 'full' || mode === 'specs'
+                ? {
+                    trim: s.trim || prev.trim,
+                    bodyType: BODY_TYPES.includes(s.bodyType as BodyType)
+                      ? (s.bodyType as BodyType)
+                      : prev.bodyType,
+                    fuel: FUEL_TYPES.includes(s.fuel as FuelType)
+                      ? (s.fuel as FuelType)
+                      : prev.fuel,
+                    transmission: TRANSMISSION_TYPES.includes(s.transmission as TransmissionType)
+                      ? (s.transmission as TransmissionType)
+                      : prev.transmission,
+                    engine: s.engine || prev.engine,
+                    horsepower:
+                      typeof s.horsepower === 'number' && s.horsepower > 0
+                        ? String(Math.round(s.horsepower))
+                        : prev.horsepower,
+                    drivetrain: s.drivetrain || prev.drivetrain,
+                    seats:
+                      typeof s.seats === 'number' && s.seats >= 1
+                        ? String(Math.round(s.seats))
+                        : prev.seats,
+                    acceleration: s.acceleration || prev.acceleration,
+                    interiorColor: s.interiorColor || prev.interiorColor,
+                    price:
+                      !prev.price.trim() &&
+                      typeof s.suggestedPrice === 'number' &&
+                      s.suggestedPrice > 0
+                        ? String(Math.round(s.suggestedPrice))
+                        : prev.price,
+                  }
+                : {}),
+              ...(mode === 'full' || mode === 'description'
+                ? { description: s.description || prev.description }
+                : {}),
+              ...(mode === 'full' || mode === 'features'
+                ? {
+                    featuresText:
+                      Array.isArray(s.features) && s.features.length > 0
+                        ? s.features.join('\n')
+                        : prev.featuresText,
+                  }
+                : {}),
+            }));
+            toast.success(
+              mode === 'full'
+                ? 'AI filled specs, description, and features'
+                : mode === 'description'
+                  ? 'AI generated showroom description'
+                  : mode === 'features'
+                    ? 'AI suggested key features'
+                    : 'AI filled technical specifications',
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'AI suggestion failed.';
+            setFormError(msg);
+            toast.error(msg);
+          } finally {
+            setAiLoadingMode(null);
+          }
         };
 
         const handleSaveVehicle = async (e: React.FormEvent) => {
@@ -703,10 +911,21 @@ export function AdminPage() {
           const cleanMake = vehicleForm.make.trim();
           const cleanModel = vehicleForm.model.trim();
           const cleanColor = vehicleForm.color.trim();
-          const cleanImage = vehicleForm.imageUrl.trim();
+          const cleanImages = vehicleForm.images
+            .map((u) => u.trim())
+            .filter((u) => u && isValidCarImageUrl(u))
+            .slice(0, 6);
+          const primaryImage = cleanImages[0] ?? '';
           const yearNum = Number(vehicleForm.year);
           const priceNum = Number(vehicleForm.price);
           const mileageNum = Number(vehicleForm.mileage);
+          const hpNum = vehicleForm.horsepower.trim() ? Number(vehicleForm.horsepower) : undefined;
+          const seatsNum = vehicleForm.seats.trim() ? Number(vehicleForm.seats) : undefined;
+          const featuresArr = vehicleForm.featuresText
+            .split('\n')
+            .map((f) => f.trim())
+            .filter(Boolean)
+            .slice(0, 12);
 
           if (cleanId.length < 2 || cleanId.length > 32) {
             setFormError('Car ID must be 2–32 characters (letters, numbers, hyphen).');
@@ -732,10 +951,6 @@ export function AdminPage() {
             setFormError('Mileage must be 0 or higher.');
             return;
           }
-          if (cleanImage && !isValidCarImageUrl(cleanImage)) {
-            setFormError('Image URL must start with https:// (or leave blank for a silhouette).');
-            return;
-          }
 
           setSavingVehicle(true);
           try {
@@ -743,6 +958,7 @@ export function AdminPage() {
               id: cleanId,
               make: cleanMake,
               model: cleanModel,
+              trim: vehicleForm.trim.trim() || undefined,
               year: yearNum,
               bodyType: vehicleForm.bodyType,
               price: priceNum,
@@ -750,19 +966,30 @@ export function AdminPage() {
               fuel: vehicleForm.fuel,
               transmission: vehicleForm.transmission,
               color: cleanColor,
+              interiorColor: vehicleForm.interiorColor.trim() || undefined,
+              engine: vehicleForm.engine.trim() || undefined,
+              horsepower: hpNum !== undefined && Number.isFinite(hpNum) ? hpNum : undefined,
+              drivetrain: vehicleForm.drivetrain.trim() || undefined,
+              seats: seatsNum !== undefined && Number.isFinite(seatsNum) ? seatsNum : undefined,
+              acceleration: vehicleForm.acceleration.trim() || undefined,
+              description: vehicleForm.description.trim() || undefined,
+              features: featuresArr.length > 0 ? featuresArr : undefined,
+              featured: vehicleForm.featured,
+              hidden: false,
               status: vehicleForm.status,
-              imageUrl: cleanImage,
+              imageUrl: primaryImage,
+              images: cleanImages,
             });
             upsertLocalInventoryItem(saved);
 
-            if (cleanImage) {
-              if (overrides[cleanId] !== cleanImage) {
+            if (primaryImage) {
+              if (overrides[cleanId] !== primaryImage) {
                 try {
-                  const savedUrl = await saveCarImageOverride(cleanId, cleanImage);
+                  const savedUrl = await saveCarImageOverride(cleanId, primaryImage);
                   setLocalOverride(cleanId, savedUrl);
                   setPhotoDrafts((prev) => ({ ...prev, [cleanId]: savedUrl }));
                 } catch {
-                  // inventory document already holds imageUrl
+                  // inventory document already holds imageUrl & images
                 }
               }
             } else if (overrides[cleanId]) {
@@ -796,36 +1023,90 @@ export function AdminPage() {
         const handleDeleteVehicle = async (car: Car) => {
           setDeletingCarId(car.id);
           try {
-            await deleteInventoryVehicle(car.id);
-            removeLocalInventoryItem(car.id);
-            if (overrides[car.id]) {
-              try {
-                await deleteCarImageOverride(car.id);
-                removeLocalOverride(car.id);
-              } catch {
-                // non-blocking override cleanup
+            if (isSeedVehicle(car.id)) {
+              const live = inventoryMap[car.id];
+              const hiddenItem = await saveInventoryVehicle({
+                id: car.id,
+                make: live?.make ?? car.make,
+                model: live?.model ?? car.model,
+                year: live?.year ?? car.year,
+                bodyType: live?.bodyType ?? car.bodyType,
+                price: live?.price ?? car.price,
+                mileage: live?.mileage ?? car.mileage,
+                fuel: live?.fuel ?? car.fuel,
+                transmission: live?.transmission ?? car.transmission,
+                color: live?.color ?? car.color,
+                status: live?.status ?? getEffectiveStatus(car),
+                imageUrl: live?.imageUrl ?? overrides[car.id] ?? car.images[0] ?? '',
+                images: live?.images ?? getGalleryImages(car),
+                hidden: true,
+              });
+              upsertLocalInventoryItem(hiddenItem);
+              mirrorInventoryToWebhook('delete', hiddenItem);
+            } else {
+              await deleteInventoryVehicle(car.id);
+              removeLocalInventoryItem(car.id);
+              if (overrides[car.id]) {
+                try {
+                  await deleteCarImageOverride(car.id);
+                  removeLocalOverride(car.id);
+                } catch {
+                  // non-blocking override cleanup
+                }
               }
+              mirrorInventoryToWebhook('delete', {
+                id: car.id,
+                make: car.make,
+                model: car.model,
+                year: car.year,
+                bodyType: car.bodyType,
+                price: car.price,
+                mileage: car.mileage,
+                fuel: car.fuel,
+                transmission: car.transmission,
+                color: car.color,
+                status: getEffectiveStatus(car),
+                imageUrl: overrides[car.id] || inventoryMap[car.id]?.imageUrl || '',
+              });
             }
-            mirrorInventoryToWebhook('delete', {
-              id: car.id,
-              make: car.make,
-              model: car.model,
-              year: car.year,
-              bodyType: car.bodyType,
-              price: car.price,
-              mileage: car.mileage,
-              fuel: car.fuel,
-              transmission: car.transmission,
-              color: car.color,
-              status: getEffectiveStatus(car),
-              imageUrl: overrides[car.id] || inventoryMap[car.id]?.imageUrl || '',
-            });
             setConfirmDeleteId(null);
             toast.success(`Removed ${car.id} (${car.make} ${car.model})`);
           } catch {
-            toast.error('Could not delete vehicle from Firestore');
+            toast.error('Could not remove vehicle from Firestore');
           } finally {
             setDeletingCarId(null);
+          }
+        };
+
+        const handleRestoreHiddenSeeds = async () => {
+          setRestoringHidden(true);
+          try {
+            const batchPayload = hiddenSeedCars.map((seed) => {
+              const live = inventoryMap[seed.id];
+              return {
+                id: seed.id,
+                make: live?.make ?? seed.make,
+                model: live?.model ?? seed.model,
+                year: live?.year ?? seed.year,
+                bodyType: live?.bodyType ?? seed.bodyType,
+                price: live?.price ?? seed.price,
+                mileage: live?.mileage ?? seed.mileage,
+                fuel: live?.fuel ?? seed.fuel,
+                transmission: live?.transmission ?? seed.transmission,
+                color: live?.color ?? seed.color,
+                status: live?.status ?? seed.status,
+                imageUrl: live?.imageUrl || seed.images[0] || '',
+                images: live?.images && live.images.length > 0 ? live.images : seed.images,
+                hidden: false,
+              };
+            });
+            await seedInventoryToFirestore(batchPayload);
+            await refreshInventory();
+            toast.success(`Restored ${batchPayload.length} hidden default vehicle(s)`);
+          } catch {
+            toast.error('Could not restore hidden vehicles');
+          } finally {
+            setRestoringHidden(false);
           }
         };
 
@@ -839,9 +1120,8 @@ export function AdminPage() {
                   Live Firestore Inventory ({syncedCount} synced · {allCars.length} active)
                 </h2>
                 <p className="text-xs text-zinc-400 max-w-2xl">
-                  Add, edit, or delete vehicles directly here. Every change saves to the Firestore{' '}
-                  <span className="text-zinc-200">inventory</span> collection, updates the entire
-                  website instantly, and mirrors to your Google Sheet via n8n when configured.
+                  Add, edit, duplicate, reorder up to 6 photos per car, or delete any vehicle. Use
+                  AI Assist inside the form to auto-fill specs, descriptions, and features instantly.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -849,6 +1129,20 @@ export function AdminPage() {
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add Vehicle
                 </Button>
+                {hiddenSeedCars.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={restoringHidden}
+                    onClick={handleRestoreHiddenSeeds}
+                    className="whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    {restoringHidden
+                      ? 'Restoring…'
+                      : `Restore Hidden (${hiddenSeedCars.length})`}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -862,6 +1156,7 @@ export function AdminPage() {
                           id: c.id,
                           make: c.make,
                           model: c.model,
+                          trim: c.trim,
                           year: c.year,
                           bodyType: c.bodyType,
                           price: c.price,
@@ -869,12 +1164,23 @@ export function AdminPage() {
                           fuel: c.fuel,
                           transmission: c.transmission,
                           color: c.color,
+                          interiorColor: c.interiorColor,
+                          engine: c.engine,
+                          horsepower: c.horsepower,
+                          drivetrain: c.drivetrain,
+                          seats: c.seats,
+                          acceleration: c.acceleration,
+                          description: c.description,
+                          features: c.features,
+                          featured: c.featured,
+                          hidden: false,
                           status: getEffectiveStatus(c),
                           imageUrl: overrides[c.id] || inventoryMap[c.id]?.imageUrl || c.images[0] || '',
+                          images: getGalleryImages(c),
                         }));
                       const count = await seedInventoryToFirestore(seedPayload);
                       await refreshInventory();
-                      toast.success(`Synced ${count} seed vehicles to Firestore inventory`);
+                      toast.success(`Synced ${count} cars to Firestore inventory`);
                     } catch {
                       toast.error('Could not sync inventory to Firestore');
                     } finally {
@@ -884,7 +1190,7 @@ export function AdminPage() {
                   className="whitespace-nowrap"
                 >
                   <Database className="h-3.5 w-3.5" aria-hidden="true" />
-                  {seedingInventory ? 'Syncing…' : `Sync ${SEED_CARS.length} Cars to Firestore`}
+                  {seedingInventory ? 'Syncing…' : `Sync ${allCars.filter((c) => isSeedVehicle(c.id)).length} Cars`}
                 </Button>
               </div>
             </div>
@@ -893,9 +1199,9 @@ export function AdminPage() {
               <form
                 ref={editorRef}
                 onSubmit={handleSaveVehicle}
-                className="glass-panel rounded-xl p-5 sm:p-6 space-y-5 border border-[#E11D2E]/35"
+                className="glass-panel rounded-xl p-5 sm:p-6 space-y-6 border border-[#E11D2E]/35"
               >
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="text-xs font-medium text-[#E11D2E]">
                       {editorMode === 'create' ? 'New Showroom Listing' : 'Edit Vehicle'}
@@ -906,18 +1212,42 @@ export function AdminPage() {
                         : `Update ${vehicleForm.id}`}
                     </h3>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Close vehicle form"
-                    onClick={() => {
-                      setEditorMode('closed');
-                      setFormError(null);
-                    }}
-                    className="h-9 w-9 rounded-lg border border-white/10 text-zinc-400 hover:text-white hover:border-white/25 flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={aiLoadingMode !== null}
+                      onClick={() => void callAiSuggest('full')}
+                      className="h-9 px-3 text-xs border-[#E11D2E]/40 text-white hover:bg-[#E11D2E]/15"
+                    >
+                      {aiLoadingMode === 'full' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E11D2E]" aria-hidden="true" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5 text-[#E11D2E]" aria-hidden="true" />
+                      )}
+                      {aiLoadingMode === 'full' ? 'Generating…' : 'AI Auto-Fill All'}
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label="Close vehicle form"
+                      onClick={() => {
+                        setEditorMode('closed');
+                        setFormError(null);
+                      }}
+                      className="h-9 w-9 rounded-lg border border-white/10 text-zinc-400 hover:text-white hover:border-white/25 flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
+
+                {geminiConfigured === false && (
+                  <p className="text-xs text-zinc-400 bg-white/[0.03] border border-white/[0.08] rounded-lg px-3 py-2">
+                    AI suggestions require <strong className="text-zinc-200">GEMINI_API_KEY</strong> in{' '}
+                    <strong className="text-zinc-200">Settings &gt; Secrets</strong>. Manual entry works anytime.
+                  </p>
+                )}
 
                 {formError && (
                   <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">
@@ -925,6 +1255,7 @@ export function AdminPage() {
                   </p>
                 )}
 
+                {/* Core Listing Fields */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="veh-id">Car ID</Label>
@@ -981,6 +1312,17 @@ export function AdminPage() {
                   </div>
 
                   <div className="space-y-1.5">
+                    <Label htmlFor="veh-trim">Trim / Variant</Label>
+                    <Input
+                      id="veh-trim"
+                      value={vehicleForm.trim}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, trim: e.target.value }))
+                      }
+                      placeholder="M Sport / Touring"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="veh-body">Body Type</Label>
                     <Select
                       id="veh-body"
@@ -1031,6 +1373,7 @@ export function AdminPage() {
                       required
                     />
                   </div>
+
                   <div className="space-y-1.5">
                     <Label htmlFor="veh-fuel">Fuel</Label>
                     <Select
@@ -1047,7 +1390,6 @@ export function AdminPage() {
                       ))}
                     </Select>
                   </div>
-
                   <div className="space-y-1.5">
                     <Label htmlFor="veh-transmission">Transmission</Label>
                     <Select
@@ -1068,7 +1410,7 @@ export function AdminPage() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="veh-color">Color</Label>
+                    <Label htmlFor="veh-color">Exterior Color</Label>
                     <Input
                       id="veh-color"
                       value={vehicleForm.color}
@@ -1098,39 +1440,206 @@ export function AdminPage() {
                       ))}
                     </Select>
                   </div>
+                </div>
+
+                {/* Drag-and-Drop Multi-Image Gallery Manager (Max 6) */}
+                <GalleryManager
+                  carId={vehicleForm.id || 'NEW'}
+                  images={vehicleForm.images}
+                  onChange={(nextImages) =>
+                    setVehicleForm((prev) => ({ ...prev, images: nextImages }))
+                  }
+                  cloudinaryConfigured={cloudinaryConfigured}
+                />
+
+                {/* Technical Specifications */}
+                <div className="space-y-3 pt-2 border-t border-white/[0.08]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-display text-sm font-semibold text-white">
+                      Specifications
+                    </h4>
+                    <button
+                      type="button"
+                      disabled={aiLoadingMode !== null}
+                      onClick={() => void callAiSuggest('specs')}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E11D2E] hover:text-red-400 disabled:opacity-50 cursor-pointer transition-colors"
+                    >
+                      {aiLoadingMode === 'specs' ? (
+                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      AI Fill Specs
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-engine">Engine / Battery</Label>
+                      <Input
+                        id="veh-engine"
+                        value={vehicleForm.engine}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, engine: e.target.value }))
+                        }
+                        placeholder="2.0L Turbo I4 / 75 kWh Dual Motor"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-hp">Horsepower</Label>
+                      <Input
+                        id="veh-hp"
+                        type="number"
+                        min={0}
+                        max={3000}
+                        value={vehicleForm.horsepower}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, horsepower: e.target.value }))
+                        }
+                        placeholder="255"
+                        className="tabular-nums"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-drivetrain">Drivetrain</Label>
+                      <Input
+                        id="veh-drivetrain"
+                        value={vehicleForm.drivetrain}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, drivetrain: e.target.value }))
+                        }
+                        placeholder="All-Wheel Drive"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-accel">0–60 mph</Label>
+                      <Input
+                        id="veh-accel"
+                        value={vehicleForm.acceleration}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, acceleration: e.target.value }))
+                        }
+                        placeholder="5.6s (0–60 mph)"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-interior">Interior</Label>
+                      <Input
+                        id="veh-interior"
+                        value={vehicleForm.interiorColor}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, interiorColor: e.target.value }))
+                        }
+                        placeholder="Black Merino Leather"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="veh-seats">Seating Capacity</Label>
+                      <Input
+                        id="veh-seats"
+                        type="number"
+                        min={1}
+                        max={12}
+                        value={vehicleForm.seats}
+                        onChange={(e) =>
+                          setVehicleForm((prev) => ({ ...prev, seats: e.target.value }))
+                        }
+                        placeholder="5"
+                        className="tabular-nums"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Description & Features with inline AI generators */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-white/[0.08]">
                   <div className="space-y-1.5">
-                    <Label htmlFor="veh-image">Image URL (optional)</Label>
-                    <Input
-                      id="veh-image"
-                      type="url"
-                      value={vehicleForm.imageUrl}
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="veh-description">Showroom Description</Label>
+                      <button
+                        type="button"
+                        disabled={aiLoadingMode !== null}
+                        onClick={() => void callAiSuggest('description')}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E11D2E] hover:text-red-400 disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {aiLoadingMode === 'description' ? (
+                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        AI Write
+                      </button>
+                    </div>
+                    <Textarea
+                      id="veh-description"
+                      rows={5}
+                      value={vehicleForm.description}
                       onChange={(e) =>
-                        setVehicleForm((prev) => ({ ...prev, imageUrl: e.target.value }))
+                        setVehicleForm((prev) => ({ ...prev, description: e.target.value }))
                       }
-                      placeholder="https://example.com/car.jpg"
+                      placeholder="Write or click AI Write to generate a refined showroom description…"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="veh-features">Key Features (one per line, max 12)</Label>
+                      <button
+                        type="button"
+                        disabled={aiLoadingMode !== null}
+                        onClick={() => void callAiSuggest('features')}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E11D2E] hover:text-red-400 disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {aiLoadingMode === 'features' ? (
+                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        AI Suggest
+                      </button>
+                    </div>
+                    <Textarea
+                      id="veh-features"
+                      rows={5}
+                      value={vehicleForm.featuresText}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, featuresText: e.target.value }))
+                      }
+                      placeholder={'Panoramic Glass Roof\n360° Surround Camera\nAdaptive Cruise Control'}
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/[0.08]">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setEditorMode('closed');
-                      setFormError(null);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" disabled={savingVehicle}>
-                    {savingVehicle
-                      ? 'Saving…'
-                      : editorMode === 'create'
-                        ? 'Save New Vehicle'
-                        : 'Save Changes'}
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/[0.08]">
+                  <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={vehicleForm.featured}
+                      onChange={(e) =>
+                        setVehicleForm((prev) => ({ ...prev, featured: e.target.checked }))
+                      }
+                      className="h-4 w-4 rounded accent-[#E11D2E] cursor-pointer"
+                    />
+                    <span>Feature this vehicle on the homepage spotlight</span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditorMode('closed');
+                        setFormError(null);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={savingVehicle}>
+                      {savingVehicle
+                        ? 'Saving…'
+                        : editorMode === 'create'
+                          ? 'Save New Vehicle'
+                          : 'Save Changes'}
+                    </Button>
+                  </div>
                 </div>
               </form>
             )}
@@ -1150,24 +1659,27 @@ export function AdminPage() {
                 const isValidDraft = trimmedDraft.length > 0 && isValidCarImageUrl(trimmedDraft);
                 const previewSrc = isValidDraft ? trimmedDraft : getPrimaryImage(car);
                 const sourceLabel = getImageSourceLabel(car);
+                const galleryCount = getGalleryImages(car).length;
                 const effectiveStatus = getEffectiveStatus(car);
                 const isBusy = savingCarId === car.id || deletingCarId === car.id;
                 const hasDirtyUrl = trimmedDraft !== savedCustom;
                 const syncedInFirestore = Boolean(inventoryMap[car.id]);
-                const isCustomVehicle = !isSeedVehicle(car.id);
 
                 return (
                   <article
                     key={car.id}
                     className="glass-panel rounded-xl overflow-hidden flex flex-col"
                   >
-                    <div className="aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
+                    <div className="relative aspect-[4/3] w-full bg-[#0E0E14] overflow-hidden">
                       <VehicleImage
                         src={previewSrc}
                         car={car}
                         alt={`${car.year} ${car.make} ${car.model}`}
                         className="w-full h-full"
                       />
+                      <span className="absolute bottom-2.5 right-2.5 rounded bg-black/75 border border-white/15 backdrop-blur-sm px-2 py-0.5 text-[10px] font-medium text-white tabular-nums">
+                        {galleryCount} {galleryCount === 1 ? 'photo' : 'photos'}
+                      </span>
                     </div>
 
                     <div className="p-4 flex-1 flex flex-col gap-3">
@@ -1199,7 +1711,7 @@ export function AdminPage() {
                           title={
                             syncedInFirestore
                               ? 'Update live stock status in Firestore'
-                              : `Click Sync ${SEED_CARS.length} Cars to Firestore first`
+                              : `Click Sync Cars to Firestore first`
                           }
                           onChange={async (e) => {
                             const nextStatus = e.target.value as VehicleStatus;
@@ -1240,8 +1752,8 @@ export function AdminPage() {
                       <div className="mt-auto space-y-2.5">
                         <Input
                           type="url"
-                          aria-label={`Image URL for ${car.make} ${car.model}`}
-                          placeholder="https://example.com/photo.jpg"
+                          aria-label={`Cover Image URL for ${car.make} ${car.model}`}
+                          placeholder="Quick cover URL: https://..."
                           value={draftValue}
                           onChange={(e) =>
                             setPhotoDrafts((prev) => ({ ...prev, [car.id]: e.target.value }))
@@ -1265,24 +1777,18 @@ export function AdminPage() {
                                 setPhotoDrafts((prev) => ({ ...prev, [car.id]: saved }));
                                 const live = inventoryMap[car.id];
                                 if (live) {
+                                  const existingGallery = Array.isArray(live.images)
+                                    ? live.images.filter((u) => u && u !== saved)
+                                    : [];
                                   const updated = await saveInventoryVehicle({
-                                    id: live.id,
-                                    make: live.make,
-                                    model: live.model,
-                                    year: live.year,
-                                    bodyType: live.bodyType,
-                                    price: live.price,
-                                    mileage: live.mileage,
-                                    fuel: live.fuel,
-                                    transmission: live.transmission,
-                                    color: live.color,
-                                    status: live.status,
+                                    ...live,
                                     imageUrl: saved,
+                                    images: [saved, ...existingGallery].slice(0, 6),
                                   });
                                   upsertLocalInventoryItem(updated);
                                   mirrorInventoryToWebhook('upsert', updated);
                                 }
-                                toast.success(`${car.make} ${car.model} photo updated`);
+                                toast.success(`${car.make} ${car.model} cover photo updated`);
                               } catch (err) {
                                 toast.error(
                                   err instanceof Error ? err.message : 'Could not save photo URL',
@@ -1293,7 +1799,7 @@ export function AdminPage() {
                             }}
                             className="flex-1 h-9 text-xs"
                           >
-                            {savingCarId === car.id ? 'Saving…' : 'Save Photo'}
+                            {savingCarId === car.id ? 'Saving…' : 'Save Cover'}
                           </Button>
                           {savedCustom && (
                             <Button
@@ -1313,22 +1819,14 @@ export function AdminPage() {
                                   });
                                   const live = inventoryMap[car.id];
                                   if (live) {
-                                    const fallbackImg = isSeedVehicle(car.id)
-                                      ? SEED_CARS.find((s) => s.id === car.id)?.images[0] ?? ''
-                                      : '';
+                                    const seedMatch = isSeedVehicle(car.id)
+                                      ? SEED_CARS.find((s) => s.id === car.id)
+                                      : undefined;
+                                    const fallbackGallery = seedMatch ? seedMatch.images : [];
                                     const updated = await saveInventoryVehicle({
-                                      id: live.id,
-                                      make: live.make,
-                                      model: live.model,
-                                      year: live.year,
-                                      bodyType: live.bodyType,
-                                      price: live.price,
-                                      mileage: live.mileage,
-                                      fuel: live.fuel,
-                                      transmission: live.transmission,
-                                      color: live.color,
-                                      status: live.status,
-                                      imageUrl: fallbackImg,
+                                      ...live,
+                                      imageUrl: fallbackGallery[0] ?? '',
+                                      images: fallbackGallery,
                                     });
                                     upsertLocalInventoryItem(updated);
                                     mirrorInventoryToWebhook('upsert', updated);
@@ -1348,7 +1846,7 @@ export function AdminPage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+                        <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.06]">
                           <Button
                             variant="outline"
                             size="sm"
@@ -1357,37 +1855,48 @@ export function AdminPage() {
                             className="flex-1 h-8 text-xs"
                           >
                             <Pencil className="h-3 w-3" aria-hidden="true" />
-                            Edit Details
+                            Edit &amp; Photos
                           </Button>
-                          {isCustomVehicle && confirmDeleteId !== car.id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={isBusy}
+                            aria-label={`Duplicate ${car.id}`}
+                            title="Duplicate listing"
+                            onClick={() => openDuplicateForm(car)}
+                            className="h-8 px-2 text-xs text-zinc-400 hover:text-white"
+                          >
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                          {confirmDeleteId !== car.id ? (
                             <Button
                               variant="ghost"
                               size="sm"
                               disabled={isBusy}
                               aria-label={`Delete ${car.id}`}
+                              title="Delete vehicle"
                               onClick={() => setConfirmDeleteId(car.id)}
-                              className="h-8 px-2.5 text-xs text-zinc-400 hover:text-red-400"
+                              className="h-8 px-2 text-xs text-zinc-400 hover:text-red-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </Button>
-                          )}
-                          {isCustomVehicle && confirmDeleteId === car.id && (
-                            <div className="flex items-center gap-1.5">
+                          ) : (
+                            <div className="flex items-center gap-1">
                               <Button
                                 size="sm"
                                 disabled={deletingCarId === car.id}
                                 onClick={() => handleDeleteVehicle(car)}
-                                className="h-8 px-2.5 text-xs bg-red-600 hover:bg-red-500 text-white"
+                                className="h-8 px-2 text-xs bg-red-600 hover:bg-red-500 text-white"
                               >
-                                {deletingCarId === car.id ? 'Removing…' : 'Confirm'}
+                                {deletingCarId === car.id ? '…' : 'Delete'}
                               </Button>
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="h-8 px-2 text-xs"
+                                className="h-8 px-1.5 text-xs"
                               >
-                                Cancel
+                                No
                               </Button>
                             </div>
                           )}
