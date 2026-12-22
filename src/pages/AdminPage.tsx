@@ -280,12 +280,35 @@ export function AdminPage() {
     };
   }, [authReady, isOwner]);
 
+  const [loginError, setLoginError] = useState<string | null>(null);
+
   const handleLogin = async () => {
     setSigningIn(true);
+    setLoginError(null);
     try {
       await signInWithGoogle();
-    } catch {
-      toast.error('Google sign-in was cancelled or blocked.');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      let message = 'Google sign-in was cancelled or blocked. Please try again.';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        message = `Domain "${host}" is not authorized for Google sign-in yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`;
+      } else if (code === 'auth/popup-blocked') {
+        message = 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+      } else if (code === 'auth/popup-closed-by-user') {
+        message = 'Sign-in window was closed before completing login.';
+      } else if (code === 'auth/operation-not-allowed') {
+        message = 'Google sign-in is disabled in Firebase Authentication settings. Enable Google under Sign-in method.';
+      } else if (code === 'auth/network-request-failed') {
+        message = 'Network error during Google sign-in. Check your connection and try again.';
+      } else if (code) {
+        message = `Google sign-in failed (${code}).`;
+      }
+      setLoginError(message);
+      toast.error(message);
     } finally {
       setSigningIn(false);
     }
@@ -316,6 +339,14 @@ export function AdminPage() {
           <Button onClick={handleLogin} disabled={signingIn} className="w-full">
             {signingIn ? 'Signing in…' : 'Sign in with Google'}
           </Button>
+          {loginError && (
+            <p
+              role="alert"
+              className="text-left text-xs leading-relaxed text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2.5 break-words"
+            >
+              {loginError}
+            </p>
+          )}
         </div>
       </div>
     );

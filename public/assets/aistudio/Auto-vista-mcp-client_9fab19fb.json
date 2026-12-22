@@ -1,0 +1,126 @@
+{
+  "name": "Auto-vista-mcp-client",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are an intelligent Gmail assistant. Use the connected MCP tools to retrieve emails whenever the user requests them. Summarize emails clearly and provide the sender, subject, and message content. Never send, delete, or modify emails without user confirmation."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "92ca1c18-5a24-4903-b9ed-d2d24b204594",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        208,
+        192
+      ],
+      "id": "a7ac8c9a-78b9-4d96-84a1-87a02e99e767",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://mjdevai.app.n8n.cloud/mcp/autovista-showroom-mcp",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        368,
+        160
+      ],
+      "id": "2b9c91ea-5b44-479b-815f-c6c5aa86638a",
+      "name": "MCP Client"
+    },
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "24bf02a7-3c57-428f-ae1f-1021d6bddb83",
+      "name": "When chat message received",
+      "webhookId": "fbf2fe41-c730-4577-bd6f-d9bbd44a22d5"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Client": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "bfdf1035-7196-420b-b25d-1fa3a9310add",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c62ec7d2b761c9e7ac4cf08ca78181534a0339d0f00649fe611ffe45b29b116b"
+  },
+  "nodeGroups": [],
+  "id": "UyFCLq4kaoqlrRvA",
+  "tags": []
+}

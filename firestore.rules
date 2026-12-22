@@ -154,7 +154,7 @@ service cloud.firestore {
 
     match /car_images/{carId} {
       allow get: if isValidId(carId);
-      allow list: if resource.data.carId is string;
+      allow list: if true;
 
       allow create, update: if isValidId(carId)
         && isAdmin()
@@ -204,7 +204,7 @@ service cloud.firestore {
 
     match /inventory/{carId} {
       allow get: if isValidId(carId);
-      allow list: if resource.data.make is string;
+      allow list: if true;
 
       allow create, update: if isValidId(carId)
         && isAdmin()
@@ -244,7 +244,7 @@ service cloud.firestore {
 
     match /showroom_info/{docId} {
       allow get: if isValidId(docId);
-      allow list: if resource.data.name is string;
+      allow list: if true;
 
       allow create, update: if isValidId(docId)
         && isAdmin()

@@ -1,0 +1,379 @@
+{
+  "name": "AutoVista Motors – Car Showroom MCP Server",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "autovista-showroom-mcp",
+        "instructions": "You are the AI sales assistant for AutoVista Motors, a car showroom. Always call search_inventory before recommending cars; never invent stock, prices or availability. Use calculator for EMI, down payment, tax and trade-in maths. Use web_search for market prices, reviews and spec comparisons. To book a test drive: check_test_drive_slot first, then book_test_drive, then send_confirmation_email, then save_customer_lead. Save a lead whenever a customer shares contact details."
+      },
+      "id": "24815237-02e7-4a2e-a0ff-537e89116c0a",
+      "name": "Car Showroom MCP Server",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        304,
+        48
+      ],
+      "webhookId": "daad5ad9-569c-48b3-8871-09b291cf7808"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc",
+          "mode": "list",
+          "cachedResultName": "AutoVista Motors",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Inventory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "e85e6d07-7859-476a-a9d7-7026ad7bce6c",
+      "name": "search_inventory",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        -32,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc",
+          "mode": "list",
+          "cachedResultName": "AutoVista Motors",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm\") }}",
+            "Name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('customer_name', 'Full name of the customer') }}",
+            "Phone": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('customer_phone', 'Customer phone or WhatsApp number') }}",
+            "Email": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('customer_email', 'Customer email address') }}",
+            "InterestedCar": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('interested_car', 'Car make and model the customer is interested in') }}",
+            "Budget": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('budget', 'Customer budget with currency') }}",
+            "Notes": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('notes', 'Any extra notes from the conversation') }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "InterestedCar",
+              "displayName": "InterestedCar",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "30306d51-db6f-4448-aec8-645e8a08554e",
+      "name": "save_customer_lead",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        128,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('slot_start', 'Start of the requested test drive slot, ISO 8601 date-time') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('slot_end', 'End of the requested test drive slot, ISO 8601 date-time') }}",
+        "options": {}
+      },
+      "id": "4ce76109-3829-4831-a5a6-27ff1b829313",
+      "name": "check_test_drive_slot",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        256,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "qw6uelX9MWQciwwG",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('start_time', 'Test drive start, ISO 8601 date-time') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('end_time', 'Test drive end, ISO 8601 date-time') }}",
+        "additionalFields": {
+          "description": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('event_details', 'Customer name, phone, car model and any notes') }}",
+          "location": "AutoVista Motors Showroom",
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('event_title', 'Event title, e.g. Test Drive – Toyota Corolla – Ali Khan') }}"
+        }
+      },
+      "id": "08d1b3d2-6206-40c8-9a0c-e19b2fcf6db5",
+      "name": "book_test_drive",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        384,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "qw6uelX9MWQciwwG",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('customer_email', 'Customer email address') }}",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('subject', 'Email subject') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('body', 'Friendly HTML email body with car, date, time and showroom details') }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "AutoVista Motors"
+        }
+      },
+      "id": "4a8c23bf-2ee6-4cbb-a07e-51770c7b1369",
+      "name": "send_confirmation_email",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.3,
+      "position": [
+        512,
+        336
+      ],
+      "webhookId": "ae8ecf3e-2a1d-48f7-83ef-e78c44247fd1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rVt3UOuDkHuQyJRV",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $fromAI(\"query\", \"Web search query, e.g. latest Toyota Corolla 2026 price and reviews\", \"string\"), search_depth: \"basic\", max_results: 5, include_answer: true }) }}",
+        "options": {}
+      },
+      "id": "66e5960f-19c0-4779-a0be-be6ef4ca7598",
+      "name": "web_search",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        640,
+        336
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "xpE9gKkHMqici5t6",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "95a3136c-c59f-477f-b91a-fe3b4b557b08",
+      "name": "calculator",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        768,
+        336
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "search_inventory": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_customer_lead": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_test_drive_slot": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "book_test_drive": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_confirmation_email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "web_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "Car Showroom MCP Server",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Asia/Karachi"
+  },
+  "versionId": "842ac25e-c929-4c90-97df-5e46731a3161",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c62ec7d2b761c9e7ac4cf08ca78181534a0339d0f00649fe611ffe45b29b116b"
+  },
+  "nodeGroups": [],
+  "id": "9D38pILjE5N8luDY",
+  "tags": []
+}

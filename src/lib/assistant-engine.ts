@@ -27,6 +27,27 @@ export interface AssistantReply {
   toolUsed?: string;
 }
 
+let fallbackSessionId: string | null = null;
+
+function getChatSessionId(): string {
+  try {
+    const key = 'autovista_chat_session_id';
+    const existing = window.sessionStorage.getItem(key);
+    if (existing) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `av-${crypto.randomUUID()}`
+        : `av-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    if (!fallbackSessionId) {
+      fallbackSessionId = `av-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return fallbackSessionId;
+  }
+}
+
 export async function askShowroomAssistant(
   userText: string,
   history: ChatMessage[],
@@ -38,10 +59,14 @@ export async function askShowroomAssistant(
   // If the user configured VITE_CHAT_ENDPOINT (e.g., n8n Auto-vista-mcp-client webhook), use it first.
   if (endpoint) {
     try {
+      const sessionId = getChatSessionId();
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'sendMessage',
+          sessionId,
+          chatInput: trimmed,
           message: trimmed,
           history: history.slice(-8).map((m) => ({ role: m.role, content: m.content })),
           context: {
@@ -57,16 +82,19 @@ export async function askShowroomAssistant(
           reply?: string;
           message?: string;
           output?: string;
+          text?: string;
           links?: ChatActionLink[];
         };
         const reply =
-          typeof data.reply === 'string'
-            ? data.reply
-            : typeof data.message === 'string'
-              ? data.message
-              : typeof data.output === 'string'
-                ? data.output
-                : '';
+          typeof data.output === 'string'
+            ? data.output
+            : typeof data.text === 'string'
+              ? data.text
+              : typeof data.reply === 'string'
+                ? data.reply
+                : typeof data.message === 'string'
+                  ? data.message
+                  : '';
         if (reply.trim()) {
           return {
             content: reply.trim(),

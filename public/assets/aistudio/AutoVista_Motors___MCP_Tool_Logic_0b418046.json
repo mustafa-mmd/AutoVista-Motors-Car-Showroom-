@@ -1,0 +1,1510 @@
+{
+  "name": "AutoVista Motors – MCP Tool Logic",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "carId"
+            },
+            {
+              "name": "make"
+            },
+            {
+              "name": "model"
+            },
+            {
+              "name": "bodyType"
+            },
+            {
+              "name": "fuel"
+            },
+            {
+              "name": "transmission"
+            },
+            {
+              "name": "color"
+            },
+            {
+              "name": "status"
+            },
+            {
+              "name": "minYear",
+              "type": "number"
+            },
+            {
+              "name": "maxYear",
+              "type": "number"
+            },
+            {
+              "name": "minPrice",
+              "type": "number"
+            },
+            {
+              "name": "maxPrice",
+              "type": "number"
+            },
+            {
+              "name": "name"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "interestedCar"
+            },
+            {
+              "name": "budget"
+            },
+            {
+              "name": "notes"
+            },
+            {
+              "name": "date"
+            },
+            {
+              "name": "slot"
+            },
+            {
+              "name": "carLabel"
+            }
+          ]
+        }
+      },
+      "id": "13fda76d-dcdc-4ce2-9e5c-8e08e31a3036",
+      "name": "Tool Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "showroom_info"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "search_inventory"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "save_lead"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check_test_drive"
+                  },
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "book_test_drive"
+                  }
+                ],
+                "combinator": "or"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "send_confirmation"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fe4aa36a-235c-4453-9ac7-8917758bc536",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/showroom_info/main",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "048679bc-6958-4b7f-a1fa-44528eaba726",
+      "name": "FS Showroom Info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ShowroomInfo"
+        },
+        "options": {}
+      },
+      "id": "fd4421eb-9612-4347-afbc-a0bbad20069e",
+      "name": "Sheet Showroom Info",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst val = v => !v ? null : ('stringValue' in v) ? v.stringValue : ('integerValue' in v) ? Number(v.integerValue) : ('doubleValue' in v) ? v.doubleValue : ('booleanValue' in v) ? v.booleanValue : ('timestampValue' in v) ? v.timestampValue : null;\nconst keys = { name: 'Name', address: 'Address', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', hoursWeekday: 'HoursWeekday', hoursSunday: 'HoursSunday', financingSummary: 'FinancingSummary', returnPolicy: 'ReturnPolicy', inspectionSummary: 'InspectionSummary', deliveryPolicy: 'DeliveryPolicy' };\nconst fs = $('FS Showroom Info').first().json;\nif (fs.fields) {\n  const out = { ok: true, source: 'firestore' };\n  for (const k of Object.keys(keys)) out[k] = val(fs.fields[k]);\n  return [{ json: out }];\n}\nconst rows = $input.all().map(i => i.json).filter(r => r.Name);\nconst row = rows.find(r => r.docId === 'main') || rows[0];\nif (row) {\n  const out = { ok: true, source: 'google_sheets_backup' };\n  for (const k of Object.keys(keys)) out[k] = row[keys[k]] === undefined ? null : row[keys[k]];\n  return [{ json: out }];\n}\nreturn [{ json: { ok: false, message: 'Showroom information has not been published yet. Do not guess hours, address, phone or policies. Say you cannot confirm it right now and offer to take the customer contact details.' } }];\n"
+      },
+      "id": "1dbbf4a9-89ea-4e88-8870-e6c7b9c5c33b",
+      "name": "Format Showroom Info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/inventory",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "f9dede1f-b1a0-4df6-bf74-1c61472d47b8",
+      "name": "FS Inventory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        192
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inventory"
+        },
+        "options": {}
+      },
+      "id": "8a7b484b-e5fb-4445-8757-ac6582742b26",
+      "name": "Sheet Inventory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        192
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Tool Input').first().json;\nconst val = v => !v ? null : ('stringValue' in v) ? v.stringValue : ('integerValue' in v) ? Number(v.integerValue) : ('doubleValue' in v) ? v.doubleValue : ('booleanValue' in v) ? v.booleanValue : ('timestampValue' in v) ? v.timestampValue : null;\nconst pages = $('FS Inventory').all().map(i => i.json);\nconst fsOk = !pages.some(p => p.error);\nconst map = new Map();\nfor (const r of $input.all().map(i => i.json)) {\n  if (!r.CarID) continue;\n  const id = String(r.CarID).trim();\n  map.set(id.toUpperCase(), { id, make: r.Make, model: r.Model, year: r.Year, bodyType: r.BodyType, price: r.Price, mileage: r.Mileage, fuel: r.Fuel, transmission: r.Transmission, color: r.Color, status: r.Status, imageUrl: r.ImageURL });\n}\nlet fsCount = 0;\nfor (const p of pages) {\n  for (const d of (p.documents || [])) {\n    const car = {};\n    for (const k of Object.keys(d.fields || {})) { const v = val(d.fields[k]); if (v !== null && v !== '') car[k] = v; }\n    car.id = car.id || d.name.split('/').pop();\n    const key = String(car.id).toUpperCase();\n    map.set(key, Object.assign({}, map.get(key) || {}, car));\n    fsCount++;\n  }\n}\nif (map.size === 0) return [{ json: { ok: false, message: 'Inventory could not be read. Do not invent cars or prices.' } }];\nconst norm = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();\nconst num = v => Number(String(v === undefined || v === null ? '' : v).replace(/[^0-9.]/g, '')) || 0;\nlet cars = Array.from(map.values()).filter(c => norm(c.status) !== 'deleted');\nif (norm(a.carId)) cars = cars.filter(c => norm(c.id) === norm(a.carId));\nfor (const k of ['make', 'model', 'color']) if (norm(a[k])) cars = cars.filter(c => norm(c[k]).includes(norm(a[k])));\nfor (const k of ['bodyType', 'fuel', 'transmission', 'status']) if (norm(a[k])) cars = cars.filter(c => norm(c[k]) === norm(a[k]));\nif (num(a.minYear)) cars = cars.filter(c => num(c.year) >= num(a.minYear));\nif (num(a.maxYear)) cars = cars.filter(c => num(c.year) <= num(a.maxYear));\nif (num(a.minPrice)) cars = cars.filter(c => num(c.price) >= num(a.minPrice));\nif (num(a.maxPrice)) cars = cars.filter(c => num(c.price) <= num(a.maxPrice));\nreturn [{ json: { ok: true, firestoreReachable: fsOk, firestoreRecords: fsCount, count: cars.length, cars } }];\n"
+      },
+      "id": "806c639b-b1cd-4b40-acce-6b09ea984b05",
+      "name": "Merge And Filter Inventory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Tool Input').first().json;\nconst s = v => String(v === undefined || v === null ? '' : v).trim();\nif (!s(a.name) || (!s(a.phone) && !s(a.email))) return [{ json: { valid: false, ok: false, message: 'Not saved. Need the customer name plus a phone number or email.' } }];\nconst now = DateTime.now().setZone('Asia/Karachi');\nconst lead = { id: 'LD-' + Math.random().toString(16).slice(2, 8).toUpperCase(), date: now.toFormat('yyyy-MM-dd'), name: s(a.name), phone: s(a.phone), email: s(a.email), interestedCar: s(a.interestedCar), budget: s(a.budget), notes: s(a.notes), source: 'assistant', status: 'New', createdAt: now.toUTC().toISO() };\nconst fields = {};\nfor (const k of Object.keys(lead)) fields[k] = { stringValue: lead[k] };\nreturn [{ json: { valid: true, lead, fsBody: { fields } } }];\n"
+      },
+      "id": "44622ced-056e-4c99-8922-47a75d15ebba",
+      "name": "Build Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "26e3a169-d37f-4097-830e-d76f31d05646",
+      "name": "Lead Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/leads?documentId={{ $json.lead.id }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.fsBody) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "c71ce6eb-afb8-4aa5-9b38-cef62893815a",
+      "name": "FS Create Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        384
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $('Build Lead').first().json.lead.date }}",
+            "Name": "={{ $('Build Lead').first().json.lead.name }}",
+            "Phone": "={{ $('Build Lead').first().json.lead.phone }}",
+            "Email": "={{ $('Build Lead').first().json.lead.email }}",
+            "InterestedCar": "={{ $('Build Lead').first().json.lead.interestedCar }}",
+            "Budget": "={{ $('Build Lead').first().json.lead.budget }}",
+            "Notes": "={{ $('Build Lead').first().json.lead.notes }}"
+          },
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "85cd8ceb-bd28-4f94-b4b7-b96d9da9e3f4",
+      "name": "Sheet Append Lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        384
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst firestore = !$('FS Create Lead').first().json.error;\nconst sheets = !$input.first().json.error;\nconst id = $('Build Lead').first().json.lead.id;\nreturn [{ json: { ok: firestore || sheets, leadId: id, savedTo: { firestore, sheets }, message: (firestore || sheets) ? 'Lead saved.' : 'Lead could NOT be saved. Ask the customer to call the showroom.' } }];\n"
+      },
+      "id": "3d29bf59-d336-470b-946b-f312c8933ced",
+      "name": "Lead Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, message: $input.first().json.message } }];"
+      },
+      "id": "f92ca1ea-9e98-4b77-9c8a-efb3c0405fb8",
+      "name": "Lead Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Tool Input').first().json;\nconst tz = 'Asia/Karachi';\nconst carId = String(a.carId || '').trim().toUpperCase();\nconst day = DateTime.fromFormat(String(a.date || '').trim(), 'yyyy-MM-dd', { zone: tz });\nconst today = DateTime.now().setZone(tz).startOf('day');\nlet message = '';\nif (!carId) message = 'carId is required, for example AV-001.';\nelse if (!day.isValid) message = 'date must be YYYY-MM-DD.';\nelse if (day < today) message = 'That date is in the past.';\nconst safe = day.isValid ? day : today;\nconst date = safe.toFormat('yyyy-MM-dd');\nreturn [{ json: { valid: !message, ok: !message, message, carId, date, timeMin: safe.startOf('day').toISO(), timeMax: safe.endOf('day').toISO(), fsQuery: { structuredQuery: { from: [{ collectionId: 'booked_slots' }], where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'EQUAL', value: { stringValue: date } } }, limit: 200 } } } }];\n"
+      },
+      "id": "388e1b51-7079-4af0-aac8-cc645b114412",
+      "name": "Validate Slot Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f238639d-f1b0-477a-a55a-68a4e01ab34b",
+      "name": "Slot Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents:runQuery",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.fsQuery) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "941ad2ce-1e02-4473-984a-0c78cde5db78",
+      "name": "FS Booked Slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        768
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $('Validate Slot Request').first().json.timeMin }}",
+        "timeMax": "={{ $('Validate Slot Request').first().json.timeMax }}",
+        "options": {}
+      },
+      "id": "074c6e38-8b61-4bcb-a1fd-190a8b33d1c9",
+      "name": "Calendar Events",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        768
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "qw6uelX9MWQciwwG",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Bookings"
+        },
+        "options": {}
+      },
+      "id": "d1e111f9-fcb7-435b-981c-44108abbabb0",
+      "name": "Sheet Bookings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        768
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Tool Input').first().json;\nconst req = $('Validate Slot Request').first().json;\nconst tz = 'Asia/Karachi';\nconst events = $('Calendar Events').all().map(i => i.json);\nif (events.some(e => e.error)) return [{ json: { ok: false, canBook: false, message: 'Google Calendar could not be checked. Do not offer or confirm any slot.' } }];\nconst fsRows = $('FS Booked Slots').all().map(i => i.json);\nconst sheetRows = $input.all().map(i => i.json);\nconst fsChecked = !fsRows.some(r => r.error);\nconst sheetChecked = !sheetRows.some(r => r.error);\nif (!fsChecked && !sheetChecked) return [{ json: { ok: false, canBook: false, message: 'Existing bookings could not be checked. Do not confirm any slot.' } }];\nconst toMinutes = s => {\n  const raw = String(s || '').trim().toUpperCase().replace(/([0-9])(AM|PM)$/, '$1 $2');\n  for (const f of ['h:mm a', 'H:mm', 'h a']) { const t = DateTime.fromFormat(raw, f); if (t.isValid) return t.hour * 60 + t.minute; }\n  return null;\n};\nconst taken = new Set();\nconst str = v => (v && v.stringValue) ? v.stringValue : '';\nfor (const r of fsRows) {\n  const f = r.document && r.document.fields;\n  if (f && str(f.carId).toUpperCase() === req.carId) taken.add(toMinutes(str(f.slot)));\n}\nfor (const r of sheetRows) {\n  if (String(r.CarId || '').trim().toUpperCase() === req.carId && String(r.Date || '').trim() === req.date && r.Event === 'test_drive_booked' && r.Status !== 'Cancelled') taken.add(toMinutes(r.Slot));\n}\nconst day = DateTime.fromFormat(req.date, 'yyyy-MM-dd', { zone: tz });\nconst hours = day.weekday === 7 ? [11, 12, 13, 14, 15, 16, 17] : [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];\nconst now = DateTime.now().setZone(tz);\nconst busy = events.filter(e => e.start && e.start.dateTime && e.status !== 'cancelled' && e.transparency !== 'transparent').map(e => ({ s: DateTime.fromISO(e.start.dateTime), e: DateTime.fromISO(e.end.dateTime) }));\nconst isOpen = minutes => {\n  const start = day.set({ hour: Math.floor(minutes / 60), minute: minutes % 60 });\n  const end = start.plus({ minutes: 60 });\n  return start > now && !taken.has(minutes) && !busy.some(b => b.s < end && b.e > start);\n};\nconst fmt = minutes => day.set({ hour: Math.floor(minutes / 60), minute: minutes % 60 }).toFormat('hh:mm a');\nconst open = hours.map(h => h * 60).filter(isOpen);\nconst out = { ok: true, carId: req.carId, date: req.date, timezone: tz, openSlots: open.map(fmt), checked: { calendar: true, bookingsSheet: sheetChecked, firestore: fsChecked }, canBook: false };\nif (a.action !== 'book_test_drive') return [{ json: out }];\nconst wanted = toMinutes(a.slot);\nconst s = v => String(v || '').trim();\nif (!s(a.name) || !s(a.phone) || !s(a.email)) return [{ json: Object.assign(out, { ok: false, message: 'Not booked. Name, phone and email are all required.' }) }];\nif (wanted === null || !open.includes(wanted)) return [{ json: Object.assign(out, { ok: false, message: 'Not booked. That slot is not open. Offer one of openSlots.' }) }];\nconst slot = fmt(wanted);\nconst start = day.set({ hour: Math.floor(wanted / 60), minute: wanted % 60 });\nconst slotKey = slot.replace(/[^0-9A-Z]/g, '');\nconst booking = { id: 'TD-' + Math.random().toString(16).slice(2, 8).toUpperCase(), slotKey, carId: req.carId, carLabel: s(a.carLabel) || req.carId, date: req.date, slot, name: s(a.name), phone: s(a.phone), email: s(a.email), notes: s(a.notes), status: 'Confirmed', createdAt: now.toUTC().toISO() };\nconst toFields = o => { const fields = {}; for (const k of Object.keys(o)) fields[k] = { stringValue: o[k] }; return { fields }; };\nreturn [{ json: Object.assign(out, { canBook: true, booking, lockId: req.carId + '_' + req.date + '_' + slotKey, lockBody: toFields({ carId: booking.carId, date: booking.date, slot: booking.slot, createdAt: booking.createdAt }), bookingBody: toFields(booking), start: start.toISO(), end: start.plus({ minutes: 60 }).toISO() }) }];\n"
+      },
+      "id": "f3be528b-62e1-4b8c-87eb-99d72f6c7df5",
+      "name": "Compute Open Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.canBook }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3ac632b7-3f6d-40a1-9334-a183cbd013b6",
+      "name": "Can Book?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/booked_slots?documentId={{ encodeURIComponent($json.lockId) }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.lockBody) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "6f5f72b1-adf1-4b46-bc7d-46c67c5694f0",
+      "name": "FS Lock Slot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        672
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $input.first().json;\nconst text = JSON.stringify(r.error || '');\nconst conflict = !!r.error && (text.includes('409') || text.includes('ALREADY_EXISTS'));\nreturn [{ json: Object.assign({}, $('Compute Open Slots').first().json, { locked: !r.error, conflict }) }];\n"
+      },
+      "id": "1edc9195-d441-47da-894e-a7fd7e2d233c",
+      "name": "Evaluate Lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.conflict }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9ae10b31-7477-412c-ba0a-5a8df977d4fe",
+      "name": "Slot Already Locked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, message: 'Not booked. That slot was just taken. Run check_test_drive again and offer another time.' } }];"
+      },
+      "id": "0fa7a771-5b20-4f61-bb47-26499e3184d2",
+      "name": "Slot Taken",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "start": "={{ $json.start }}",
+        "end": "={{ $json.end }}",
+        "additionalFields": {
+          "description": "=Ref {{ $json.booking.id }} | Car: {{ $json.booking.carLabel }} | Phone: {{ $json.booking.phone }} | Email: {{ $json.booking.email }} | Notes: {{ $json.booking.notes }}",
+          "location": "AutoVista Motors Showroom",
+          "summary": "=Test Drive - {{ $json.booking.carId }} - {{ $json.booking.name }}"
+        }
+      },
+      "id": "226d4815-5cab-4289-8a36-ae89fdffa2f3",
+      "name": "Create Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        2688,
+        768
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "qw6uelX9MWQciwwG",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id || \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e1fb48cd-bb14-4ade-9e7e-499f7eedc2dc",
+      "name": "Event Created?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2912,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/bookings?documentId={{ $('Evaluate Lock').first().json.booking.id }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Evaluate Lock').first().json.bookingBody) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "b9f9ba9c-e7d5-490a-b513-28ba2adb846f",
+      "name": "FS Create Booking",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3136,
+        672
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "16dV6nyrPCSbZz2xpE3FDUK27E_xHhhLAoHZ66ikP0Lc"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Bookings"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $('Evaluate Lock').first().json.booking.createdAt }}",
+            "Event": "test_drive_booked",
+            "CarId": "={{ $('Evaluate Lock').first().json.booking.carId }}",
+            "Date": "={{ $('Evaluate Lock').first().json.booking.date }}",
+            "Slot": "={{ $('Evaluate Lock').first().json.booking.slot }}",
+            "Name": "={{ $('Evaluate Lock').first().json.booking.name }}",
+            "Phone": "={{ $('Evaluate Lock').first().json.booking.phone }}",
+            "Email": "={{ $('Evaluate Lock').first().json.booking.email }}",
+            "Notes": "={{ $('Evaluate Lock').first().json.booking.notes }}",
+            "Status": "Confirmed"
+          },
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "cd65aadf-b5d6-4222-922e-deafc7442b06",
+      "name": "Sheet Append Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3360,
+        672
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Crm9Dold7qvp38zM",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst c = $('Evaluate Lock').first().json;\nreturn [{ json: { ok: true, message: 'Test drive booked. Now call send_confirmation.', bookingId: c.booking.id, carId: c.booking.carId, carLabel: c.booking.carLabel, date: c.booking.date, slot: c.booking.slot, savedTo: { calendar: true, sheets: !$input.first().json.error, firestoreBooking: !$('FS Create Booking').first().json.error, firestoreSlotLock: c.locked } } }];\n"
+      },
+      "id": "89783466-b98a-446d-9138-5a195ce3d5b7",
+      "name": "Booking Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://firestore.googleapis.com/v1/projects/witty-emissary-43x0l/databases/ai-studio-autovistamotors-a7d04f15-74ca-4597-8050-5b0cd3d6614e/documents/booked_slots/{{ encodeURIComponent($('Evaluate Lock').first().json.locked ? $('Evaluate Lock').first().json.lockId : 'none') }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "b74de5c2-0e9e-4b46-a604-b81f2906aa7f",
+      "name": "FS Release Lock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3136,
+        864
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, message: 'Not booked. The calendar event could not be created. Ask the customer to call the showroom.' } }];"
+      },
+      "id": "137e912a-76fb-4dae-9d77-4b1f71e0c60d",
+      "name": "Booking Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all();"
+      },
+      "id": "b3f8c388-3fd9-45cf-ac9a-918f0b1a82c3",
+      "name": "Availability Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, message: $input.first().json.message } }];"
+      },
+      "id": "c047206b-2f00-47d6-ab86-2606da6fc089",
+      "name": "Slot Request Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $('Tool Input').first().json;\nconst s = v => String(v || '').trim().slice(0, 200);\nconst valid = /^[^ @,;]+@[^ @,;]+[.][^ @,;]+$/.test(s(a.email));\nreturn [{ json: { valid, ok: valid, message: valid ? '' : 'Not sent. A single valid customer email is required.', email: s(a.email), name: s(a.name) || 'there', car: s(a.carLabel) || s(a.carId), date: s(a.date), slot: s(a.slot), phone: s(a.phone) } }];\n"
+      },
+      "id": "d0255255-a9ad-4260-8612-4e7fb0122b73",
+      "name": "Build Confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b21b220b-cd04-4e73-9d56-a4039236e3a8",
+      "name": "Email Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "AutoVista Motors - your booking details",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nThank you for choosing AutoVista Motors.\nCar: {{ $json.car }}\nDate: {{ $json.date }}\nTime: {{ $json.slot }}\n\nReply to this email if you need to change anything.\n\nAutoVista Motors",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "AutoVista Motors"
+        }
+      },
+      "id": "51458747-78da-4b9b-a6a4-64d8a0d766fa",
+      "name": "Email Customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        1152
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "d654cfc3-b784-44e0-bbcc-2e21b8bc510e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rVt3UOuDkHuQyJRV",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "mustafajamalshabqadar@gmail.com",
+        "subject": "=Assistant confirmation: {{ $('Build Confirmation').first().json.name }}",
+        "emailType": "text",
+        "message": "=Confirmation sent by the AI assistant.\nName: {{ $('Build Confirmation').first().json.name }}\nEmail: {{ $('Build Confirmation').first().json.email }}\nPhone: {{ $('Build Confirmation').first().json.phone }}\nCar: {{ $('Build Confirmation').first().json.car }}\nDate: {{ $('Build Confirmation').first().json.date }}\nSlot: {{ $('Build Confirmation').first().json.slot }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "151f6c4a-2aec-453a-8e1c-af10d76f8565",
+      "name": "Alert Owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        1152
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "c40e9649-118d-4b1c-a221-00c2e98e0b59",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "rVt3UOuDkHuQyJRV",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst customer = !$('Email Customer').first().json.error;\nconst owner = !$input.first().json.error;\nreturn [{ json: { ok: customer, customerEmailSent: customer, ownerAlerted: owner } }];\n"
+      },
+      "id": "db3d8caa-eb07-481f-8bd1-d3a52f557082",
+      "name": "Confirmation Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        1152
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, message: $input.first().json.message } }];"
+      },
+      "id": "11a7ab66-ec7e-40a8-a5a6-f30d4501cb9d",
+      "name": "Confirmation Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        1344
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Tool Input": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "FS Showroom Info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FS Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate Slot Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Showroom Info": {
+      "main": [
+        [
+          {
+            "node": "Sheet Showroom Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Showroom Info": {
+      "main": [
+        [
+          {
+            "node": "Format Showroom Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Inventory": {
+      "main": [
+        [
+          {
+            "node": "Sheet Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Inventory": {
+      "main": [
+        [
+          {
+            "node": "Merge And Filter Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Valid?": {
+      "main": [
+        [
+          {
+            "node": "FS Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lead Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Create Lead": {
+      "main": [
+        [
+          {
+            "node": "Sheet Append Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Append Lead": {
+      "main": [
+        [
+          {
+            "node": "Lead Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Slot Request": {
+      "main": [
+        [
+          {
+            "node": "Slot Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "FS Booked Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slot Request Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Booked Slots": {
+      "main": [
+        [
+          {
+            "node": "Calendar Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar Events": {
+      "main": [
+        [
+          {
+            "node": "Sheet Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Bookings": {
+      "main": [
+        [
+          {
+            "node": "Compute Open Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Open Slots": {
+      "main": [
+        [
+          {
+            "node": "Can Book?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Book?": {
+      "main": [
+        [
+          {
+            "node": "FS Lock Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Availability Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Lock Slot": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Lock": {
+      "main": [
+        [
+          {
+            "node": "Slot Already Locked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Already Locked?": {
+      "main": [
+        [
+          {
+            "node": "Slot Taken",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Event Created?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Created?": {
+      "main": [
+        [
+          {
+            "node": "FS Create Booking",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FS Release Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Create Booking": {
+      "main": [
+        [
+          {
+            "node": "Sheet Append Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Append Booking": {
+      "main": [
+        [
+          {
+            "node": "Booking Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FS Release Lock": {
+      "main": [
+        [
+          {
+            "node": "Booking Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Email Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Valid?": {
+      "main": [
+        [
+          {
+            "node": "Email Customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confirmation Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Customer": {
+      "main": [
+        [
+          {
+            "node": "Alert Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Owner": {
+      "main": [
+        [
+          {
+            "node": "Confirmation Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Karachi",
+    "availableInMCP": true
+  },
+  "versionId": "1921ff4c-e977-447f-ae6a-b5d0f7eff238",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "c62ec7d2b761c9e7ac4cf08ca78181534a0339d0f00649fe611ffe45b29b116b"
+  },
+  "nodeGroups": [],
+  "id": "6OrIxzewSZFZ65Jh",
+  "tags": []
+}
